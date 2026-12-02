@@ -14,6 +14,62 @@ async function fixture(options = {}) {
   return { store, storage };
 }
 
+test('连接检测核对服务标识、接口版本和代理路径，仅在 404 时识别旧版首页', async (t) => {
+  const requests = [];
+  let replies;
+  const { store } = await fixture({ fetch: async (url, init) => {
+    requests.push(url);
+    assert.equal(init.method, 'GET');
+    assert.equal(init.headers, undefined);
+    assert.equal(init.body, undefined);
+    const [status, body] = replies.shift();
+    return { status, ok: status === 200, async json() { return JSON.parse(body); } };
+  } });
+  t.after(() => store.dispose());
+  const base = 'https://fixture.example/gateway';
+  const probe = () => store.testConnection(base + '/');
+  const before = store.getState();
+  replies = [[200, '{"service":"roam-travel","api_version":1}']];
+  assert.match(await probe(), /API v1 已连通/);
+  assert.deepEqual(requests.splice(0), [base + '/api/v1/health']);
+  for (const [body, message] of [
+    ['{"message":"其他服务"}', /未识别/], ['null', /未识别/], ['<html>登录页面</html>', /未识别/],
+    ['{"service":"roam-travel","api_version":2}', /版本不匹配/],
+  ]) {
+    replies = [[200, body]];
+    await assert.rejects(probe(), message);
+    assert.deepEqual(requests.splice(0), [base + '/api/v1/health']);
+  }
+  replies = [[503, ''], [200, '{"message":"Travel Agent API is running 🚀 "}']];
+  await assert.rejects(probe(), /HTTP 503/);
+  assert.deepEqual(requests.splice(0), [base + '/api/v1/health']);
+  replies = [[404, ''], [200, '{"message":"Travel Agent API is running 🚀 "}']];
+  assert.match(await probe(), /未找到版本检测接口/);
+  assert.deepEqual(requests.splice(0), [base + '/api/v1/health', base + '/']);
+  replies = [[404, ''], [200, '{"message":"其他服务"}']];
+  await assert.rejects(probe(), /未识别/);
+  assert.equal(store.getState(), before);
+});
+
+test('再次保存相同服务设置保留当前会话与进行中的回复', async (t) => {
+  let finish, signal;
+  const { store } = await fixture({ stream: async (input, emit) => {
+    signal = input.signal;
+    emit({ type: 'accepted', conversation_id: 'fixture-chat' });
+    return new Promise((resolve) => { finish = resolve; });
+  } });
+  t.after(() => store.dispose());
+  const request = store.sendMessage('继续安排第二天');
+  const current = store.getState().connection;
+  store.setConnection({ ...current, apiUrl: current.apiUrl + '/' });
+  assert.equal(signal.aborted, false);
+  assert.equal(store.getState().busy, true);
+  assert.equal(store.getState().threads.team, 'fixture-chat');
+  finish({ response: '第二天的安排' });
+  await request;
+  assert.equal(store.getState().messages.at(-1).content, '第二天的安排');
+});
+
 test('收藏、偏好、行程完成进度与对话在重新打开后恢复', async (t) => {
   const { store, storage } = await fixture(); t.after(() => store.dispose());
   store.setConnection({ ...store.getState().connection, mode: 'demo' });

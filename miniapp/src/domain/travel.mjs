@@ -266,8 +266,11 @@ export function createTravelStore(storage, options = {}) {
     savePreferences(value) { update({ preferences: validatePreferences(value), preferencesConfirmed: true }, true); toast('旅行偏好已保存'); },
     setConnection(value) {
       const connection = checkConnection(value);
+      if (connection.apiUrl === state.connection.apiUrl && connection.mode === state.connection.mode) {
+        toast('当前连接设置已确认'); return;
+      }
       stop();
-      if (options.stream && (connection.apiUrl !== state.connection.apiUrl || connection.mode !== state.connection.mode)) {
+      if (options.stream) {
         const snapshots = AGENTS.map((agent) => currentChat(agent.id)).filter((item) => item?.mode === 'demo');
         update({ chatHistory: [...state.chatHistory.filter((item) => !snapshots.some((snapshot) => snapshot.id === item.id)), ...snapshots].slice(-10), messages: [], activeChats: {} });
       }
@@ -279,11 +282,21 @@ export function createTravelStore(storage, options = {}) {
       const controller = createController();
       const timeout = setTimeout(() => controller.abort(), 8000);
       try {
-        const response = await fetcher(`${connection.apiUrl}/`, { signal: controller.signal });
+        const request = { method: 'GET', signal: controller.signal };
+        let response = await fetcher(`${connection.apiUrl}/api/v1/health`, request);
+        const legacy = response.status === 404;
+        if (legacy) response = await fetcher(`${connection.apiUrl}/`, request);
         if (!response.ok) throw new Error(`连接失败（HTTP ${response.status}）`);
-        const result = await response.json();
-        if (typeof result.message !== 'string') throw new Error('地址可访问，但不是预期的旅行服务');
-        return '连接成功，可以保存并开始对话';
+        const result = await response.json().catch(() => null);
+        if (controller.signal.aborted) throw new Error('连接超时，请检查服务地址');
+        if (legacy && typeof result?.message === 'string' && result.message.trim() === 'Travel Agent API is running 🚀') {
+          return '已识别旅行后端首页，未找到版本检测接口。请确认后端已更新、代理已转发 /api/v1。';
+        }
+        if (legacy || result?.service !== 'roam-travel') {
+          throw new Error('地址可访问，但未识别到远行后端，请核对域名与路径前缀');
+        }
+        if (result.api_version !== 1) throw new Error('旅行服务接口版本不匹配，请核对小程序与后端版本');
+        return '远行 API v1 已连通。聊天和地图请分别发送消息、查询地点验证。';
       } catch (error) { throw new Error(error.name === 'AbortError' ? '连接超时，请检查服务地址' : error.message === 'Failed to fetch' ? '连接失败，请检查网络、服务地址与跨域设置' : error.message); }
       finally { clearTimeout(timeout); }
     },

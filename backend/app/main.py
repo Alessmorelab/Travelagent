@@ -39,6 +39,10 @@ app.include_router(create_chat_router(), prefix=f"{settings.API_V1_STR}/chat", t
 app.include_router(map_router, prefix=f"{settings.API_V1_STR}/map", tags=["Map"])
 app.include_router(trips_router, prefix=f"{settings.API_V1_STR}/trips", tags=["Trips"])
 
+@app.get(f"{settings.API_V1_STR}/health")
+def health():
+    return {"service": "roam-travel", "api_version": 1}
+
 @app.get("/")
 def root():
     return {"message": "Travel Agent API is running 🚀 "}
