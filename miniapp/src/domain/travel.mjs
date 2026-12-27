@@ -9,6 +9,7 @@ export const STORAGE_KEY = 'roam.travel.v1';
 export const MAX_ACTIVITIES_PER_DAY = 50;
 export const AGENTS = [
   { id: 'team', label: '整趟行程', icon: 'sparkles-outline' },
+  { id: 'trains', label: '查高铁', icon: 'train-outline' },
   { id: 'flights', label: '查机票', icon: 'airplane-outline' },
   { id: 'hotels', label: '找酒店', icon: 'bed-outline' },
   { id: 'destinations', label: '探索目的地', icon: 'compass-outline' },
@@ -97,6 +98,7 @@ export function preferenceSummary(p) { return `${p.origin}出发，前往${p.des
 function demoResponse(text, agent, p) {
   const place = DESTINATIONS.find((item) => text.includes(item.name))?.name || p.destination;
   const intro = `【灵感预览 · 示例回复】\n\n`;
+  if (agent === 'trains') return `${intro}可以这样比较从${p.origin}到${place}的火车：\n\n• 先看到达站离住处有多远\n• 再比较历时与二等座票价\n• 节假日提前关注开售日期\n\n当前没有查询真实车次和余票。切换到真实服务后，可由高铁助手继续查询。`;
   if (agent === 'flights') return `${intro}可以先围绕「${p.origin} → ${place}」比较航线。\n\n• 出行日期：${p.startDate} 至 ${p.endDate}\n• 出行人数：${p.travelers} 人\n• 比较维度：总价、转机时长、行李额度、退改规则\n\n当前没有查询真实航班和价格。切换到真实服务后，可由航班助手继续查询。`;
   if (agent === 'hotels') return `${intro}在${place}，可以先按这三个方向挑选住宿：\n\n1. 交通方便：靠近主要车站，方便抵达和离开。\n2. 街区体验：住在适合步行探索的区域。\n3. 安静舒适：避开最拥挤的街道，给休息多一点空间。\n\n当前没有查询房态或报价。你可以补充每晚预算与房型，连接真实服务后再筛选。`;
   if (agent === 'destinations') return `${intro}想在${place}放慢脚步，可以从三件事开始：\n\n• 选一个适合步行探索的街区。\n• 每天只安排一到两个主要地点。\n• 留一段自由时间给咖啡、散步或看日落。\n\n这是旅行灵感示例，景点开放时间、门票和当地情况需要进一步核实。`;

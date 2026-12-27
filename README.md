@@ -32,7 +32,7 @@ echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" >> .env
 docker compose up -d --build
 ```
 
-打开 <http://localhost:8088> 使用网页版。`web` 提供页面并转发接口，`api` 是后端（<http://localhost:8000>），`postgres` 保存对话；密钥只传给 `api` 容器，不写进镜像。
+打开 <http://localhost:8088> 使用网页版。`web` 提供页面并转发接口，`api` 是后端（<http://localhost:8000>），`postgres` 保存对话，`railway` 查询火车票、`fliggy` 查询机票和酒店，这两个只有 `api` 能访问；密钥只传给用到它的容器，不写进镜像。
 
 | 命令 | 用途 |
 | --- | --- |
@@ -75,9 +75,37 @@ python3.12 -m venv .venv
 
 - 大模型：配置 `TRAVEL_API_KEY` 或 `DASHSCOPE_API_KEY`，模型默认 `qwen-plus`。可用 `TRAVEL_API_BASE` 指定兼容服务。使用 Together 时移除该 base 并按模板配置。
 - 百度地图：填写**服务端类型** `BAIDU_MAP_AK`。`BAIDU_MAP_TRANSPORT=mcp` 使用百度托管的 Streamable HTTP，后端发现工具后加入 LangGraph；`webapi` 切回原来的直接 API 工具。未设置 transport 的旧配置继续使用 Web API。MCP 只传 AK；`BAIDU_MAP_SK` 仅用于直接 Web API 的 SN 校验。地点信息不能代替房态或实时预订报价。
-- 航班/酒店报价：原有工具需要 `AMADEUS_CLIENT_ID`、`AMADEUS_CLIENT_SECRET`，只有两项都填写时才加入聊天工具集。Amadeus 官网已有旧 Self-Service 门户停用提示，新接入应先核实供应商准入。未配置时助手明确说明无法查询，不尝试空凭据请求。
+- 机票和酒店：使用飞猪查询，不能下单。Docker 启动时自动可用，无需密钥；此时为体验模式，机票有具体价格，酒店只有“300–399 元”这样的区间。在 `.env` 填写自己申请的 `FLYAI_API_KEY` 后重启，可使用飞猪的正式服务。直接在本机运行后端时，先在 `fliggy-cli/` 执行 `npm ci --ignore-scripts && PORT=8098 node server.mjs`，再设置 `FLIGGY_URL=http://127.0.0.1:8098`。
+- Amadeus（可选）：原有工具需要 `AMADEUS_CLIENT_ID`、`AMADEUS_CLIENT_SECRET`，只有两项都填写时才加入聊天工具集。Amadeus 官网已有旧 Self-Service 门户停用提示，新接入应先核实供应商准入。未配置时助手明确说明无法查询，不尝试空凭据请求。
+- 火车票：查询车次、时刻、票价、余票、中转和经停站，不能购票。Docker 启动时自动可用。直接在本机运行后端时，先执行 `npx -y 12306-mcp@0.3.11 --port 8099`，再设置 `RAILWAY_MCP_URL=http://127.0.0.1:8099/mcp`；留空则关闭该功能。
 - PostgreSQL：设置 `DATABASE_URL=postgresql+psycopg://用户名:密码@主机:5432/数据库名`。密码中的特殊字符需 URL 编码。
 - 本地数据库：不设置 `DATABASE_URL` 时使用 `.data/chat.sqlite3`；可用 `TRAVEL_CHAT_DB` 改路径。已有本地会话仍可读取。
+
+### 飞猪机票与酒店
+
+使用飞猪官方命令行工具 [@fly-ai/flyai-cli](https://www.npmjs.com/package/@fly-ai/flyai-cli)（MIT），版本锁定在 `fliggy-cli/package-lock.json`。它的代码经过混淆，无法逐行审查，因此放在单独的容器里：不接触数据库和其他密钥，文件系统只读，只开放机票和酒店两种查询。
+
+`services/fliggy.py` 处理以下情况：
+
+- 城市名有误时，飞猪会返回别的城市的航班；这里核对出发和到达城市，不符的不展示。
+- 体验模式的酒店价格是“¥3xx”，按区间处理，不当作准确价格。
+- 按景点筛选酒店不准确，因此把写明靠近该景点的排在前面。
+- 回答中的航班号、时刻和价格会与查询结果逐项核对。
+
+对外商用前请先确认飞猪开放平台的使用条款与推广规则。
+
+### 火车票查询说明
+
+使用开源项目 [Joooook/12306-mcp](https://github.com/Joooook/12306-mcp)（MIT，免费、无需密钥），版本与依赖锁定在 `railway-mcp/package-lock.json`。它不是 12306 官方服务，而是访问 12306 网站的公开查询接口：接口变化时可能失效，请求过多可能被限流，对外商用前请确认数据使用条款。
+
+后端没有把它的 8 个工具直接交给模型，而是由 `services/railway.py` 包成“查车票”“查经停站”两个工具，并处理以下情况：
+
+- 部分动车组的车次以 K、T 开头，因此按席别而不是字母判断高铁和动车。
+- 上游把错误当作普通文字返回，把缺失的票价写成 0 元，这里都会识别出来。
+- “武汉”表示全城车站，“武汉站”只表示该站；到站与出发站不同的中转会提醒换站。
+- 用户和旅行偏好都没有提到出发地时先询问，不替用户猜。
+- 相同查询缓存 60 秒，请求间隔至少 0.6 秒；连接卡住时重试一次。
+- 票价区间和往返合计由程序计算。回答里的车次、时刻、票价会逐项与该车次的查询结果核对，不一致的改为“待确认”。
 
 ### 只用 Docker 运行数据库
 
@@ -143,14 +171,14 @@ npm run check:runtime
 
 ```sh
 .venv/bin/python -m pip install pytest pytest-asyncio httpx pgserver==0.1.4
-.venv/bin/python -m pytest -q tests/test_chat_api.py tests/test_chat_runner.py tests/test_chat_storage.py tests/test_baidu_maps.py tests/test_baidu_mcp.py tests/test_chat_resilience.py tests/test_itinerary_map.py tests/test_mcp_results.py
+.venv/bin/python -m pytest -q tests/test_chat_api.py tests/test_chat_runner.py tests/test_chat_storage.py tests/test_baidu_maps.py tests/test_baidu_mcp.py tests/test_chat_resilience.py tests/test_itinerary_map.py tests/test_mcp_results.py tests/test_railway.py tests/test_fliggy.py
 ```
 
 `pgserver` 仅提供临时 PostgreSQL 测试实例所需的二进制，不访问用户数据库，也不属于生产运行依赖。未安装、平台不适用或主机沙箱禁止创建共享内存时，实际 PostgreSQL 测试会明确跳过。测试涵盖连接协议、所有权、取消、重试、旧 SQLite 兼容和数据库并发。用 `compose.test.yaml` 可以在容器里完成真实 PostgreSQL 验证。
 
 百度地图鉴权排查：220 表示 Referer 校验失败，后端应新建服务端类型 AK；210 表示服务器出口 IP 未通过应用白名单校验；211 表示 SN 校验失败，检查 SK；240 表示尚未启用对应 API。日志和公开工具错误不会显示带 AK 的请求 URL。
 
-当前身份按小程序安装隔离，尚未接入微信账号登录或跨设备同步。百度 MCP 已接入后端工具目录，业务查询仍取决于应用权限、服务开通与网络。地点地图支持手动检索、按天行程地点和真实路线；路线失败时保留地点与成功路段。高铁余票、语音尚未接入。手机微信效果需要独立验证；自动化页面挂载不能替代真机检查。
+当前身份按小程序安装隔离，尚未接入微信账号登录或跨设备同步。百度 MCP 已接入后端工具目录，业务查询仍取决于应用权限、服务开通与网络。地点地图支持手动检索、按天行程地点和真实路线；路线失败时保留地点与成功路段。语音尚未接入。手机微信效果需要独立验证；自动化页面挂载不能替代真机检查。
 
 
 在「行程 → 地点地图」按城市和关键词搜索，核对地址后点「加入行程」即可选择日期，无需先收藏。当天已有该地点时，可以直接查看当天安排。日期、预算、出行备注及复制分享的操作见[行程信息与地点收藏](docs/trip-and-place-workflows.md)。

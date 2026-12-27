@@ -11,6 +11,10 @@ services:
       # 容器内固定使用下面的 postgres；程序会自行转义密码里的特殊字符。
       DATABASE_URL: ""
       POSTGRES_HOST: postgres
+      RAILWAY_MCP_URL: http://railway:8080/mcp
+      FLIGGY_URL: http://fliggy:8080
+      # 这个密钥只交给 fliggy 容器。
+      FLYAI_API_KEY: ""
       POSTGRES_USER: ${POSTGRES_USER:-roam}
       POSTGRES_DB: ${POSTGRES_DB:-roam}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请先在 .env 中设置 POSTGRES_PASSWORD}
@@ -22,6 +26,31 @@ services:
         condition: service_healthy
     restart: unless-stopped
     init: true
+
+  railway:
+    # 12306 查询只给 api 使用：不开放端口，文件系统只读，不带任何密钥。它停止时只影响查火车票。
+    build: ./railway-mcp
+    image: roam-railway
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    init: true
+    restart: unless-stopped
+
+  fliggy:
+    # 飞猪机票与酒店查询，同样只给 api 使用。不填 FLYAI_API_KEY 时为体验模式，酒店只有价格区间。
+    build: ./fliggy-cli
+    image: roam-fliggy
+    environment:
+      FLYAI_API_KEY: ${FLYAI_API_KEY:-}
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    init: true
+    restart: unless-stopped
 
   web:
     build: ./miniapp

@@ -2,7 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-Agent = Literal['team', 'flights', 'hotels', 'destinations']
+Agent = Literal['team', 'flights', 'hotels', 'destinations', 'trains']
 
 
 class StartMessage(BaseModel):

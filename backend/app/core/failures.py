@@ -36,6 +36,12 @@ def failure_for(error: Exception, stage='', label='') -> Failure:
     if status is None and (match := re.search(r'HTTP\s+(\d{3})', safe)):
         status = int(match[1])
     name = type(error).__name__.lower()
+    if opening := re.search(r'尚未开售，预计 (\d{4}-\d{2}-\d{2}) 开售', safe):
+        return Failure('no_result', f'所选日期的车票尚未开售，预计 {opening[1]} 开售', False, stage, label)
+    if '没有找到该出发或到达城市' in safe or '没有找到该车站' in safe:
+        return Failure('invalid_input', '没有找到这个城市或车站，请确认出发地和目的地的名称', False, stage, label)
+    if '缺少出发地' in safe:
+        return Failure('invalid_input', '请告诉我从哪个城市出发，我再帮你查询', False, stage, label)
     if status in {401, 403} or re.search(r'鉴权|密钥|AK 无效|SN 校验|白名单|权限|未启用|未配置|应用.*停用|服务.*开通', safe):
         return Failure('configuration', '服务鉴权或配置未通过，请检查服务端配置和接口权限', False, stage, label)
     if status == 429 or re.search(r'额度|配额|过于频繁', safe) or 'ratelimit' in name:

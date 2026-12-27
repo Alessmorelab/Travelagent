@@ -44,6 +44,8 @@ flowchart TD
 | `backend/app/tools/catalog.py` | 按服务端凭据选择可用的只读工具；未配置的供应商不发起空凭据查询 |
 | `backend/app/tools/baidu.py` | 百度地点、天气和路线的模型工具与参数约束 |
 | `backend/app/services/baidu_maps.py` | 百度 Web API 调用、可选 SN 签名、结果精简与脱敏错误 |
+| `backend/app/services/fliggy.py`、`fliggy-cli/` | 飞猪机票与酒店只读查询；官方命令行工具的隔离容器 |
+| `backend/app/services/railway.py`、`railway-mcp/` | 12306 只读查询、票价汇总；第三方服务的固定版本镜像 |
 | `backend/app/services/mcp_results.py` | 精简 MCP 返回字段，按各工具要求纠正经纬度顺序 |
 | `miniapp/src/travel-map.h5.tsx`、`web.scss` | 网页版的路线示意图与宽屏排版，不进入小程序包 |
 | `backend/app/services/baidu_mcp.py` | MCP Streamable HTTP 会话、工具发现、只读目录、参数检查、错误与日志脱敏 |

@@ -96,6 +96,8 @@ async def test_pagination_hotel_scope_and_each_tools_own_schema():
     ({'status': '210'}, True, '出口 IP'),
     ('Failed to automatically open MCP (SSE) service: Service activation timeout', True, '自动开通失败'),
     ('private-ak at https://example.com/?ak=private-ak', True, '工具执行失败'),
+    ('API response error: 请求参数格式错误:location', True, '参数有误：district_id'),
+    ('API response error: 服务器内部错误,获取天气信息失败', True, '参数有误：district_id'),
     ('', False, '未返回查询数据'),
 ])
 async def test_provider_errors_are_not_reported_as_success_or_leaked(payload, is_error, expected):

@@ -13,7 +13,16 @@ from backend.app.services.evidence import METRICS
 RELATIVE_DATE = re.compile(r'(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日\s*[（(](今天|明天|后天|昨天)[）)]')
 MISSING = {'price': '费用待确认', 'distance': '距离待确认', 'duration': '耗时待确认',
            'rating': '评分待确认', 'exit': '出口待确认', 'transit': '线路待确认', 'hours': '开放时间待确认', 'weather': '天气预报待确认',
-           'address': '地址待确认', 'place': '地点待核实'}
+           'address': '地址待确认', 'place': '地点待核实',
+           'train': '车次待确认', 'flight': '航班待确认', 'time': '时刻待确认'}
+# Three or more digits: K11 is a shop and T3 a terminal. G318 is also a road.
+TRAIN_CODE = re.compile(r'(?<![A-Za-z0-9])([GDCZTKYSL]\d{3,5})(?![A-Za-z0-9])(?![\u4e00-\u9fff]{0,4}(?:国道|省道|高速|公路|线))')
+# Two-character airline codes such as CZ, 9C and A6. Letter-digit pairs used by trains stay with TRAIN_CODE.
+FLIGHT_CODE = re.compile(r'(?<![A-Za-z0-9])((?:[A-Z]{2}|\d[A-Z]|[ABEFHIJMNOPQRUVWX]\d)\d{3,4})(?![A-Za-z0-9])')
+CLOCK = r'(?<!\d)([01]?\d|2[0-4])[:：]([0-5]\d)(?!\d)'
+TIME_RANGE = re.compile(rf'{CLOCK}(\s*(?:[-–—~→至到]+|出发[，,\s]*)\s*(?:[\u4e00-\u9fff]{{2,8}}\s*)?){CLOCK}')
+SEAT_PRICE = re.compile(r'(商务座|特等座|优选一等座|一等座|二等座|高级软卧|软卧|硬卧|动卧|硬座|软座|无座)([^\d\n|]{0,10})(\d+(?:\.\d+)?)(\s*元)')
+COMPOUND_DURATION = re.compile(r'(\d+)\s*小时\s*(\d{1,2})\s*分(?:钟)?')
 # Advice about how long to stay is a plan. Travel time still needs a queried route.
 PLANNED_DURATION = re.compile(r'(?:建议|安排|计划|预留|留出|提前|休息|停留|游玩|游览|参观|逛|小憩|每走|每隔|每游玩|控制在)'
                               r'(?:游玩|游览|停留|参观|休息|时间|时长|控制在|大约|约|至少|出|个|为|[\s*：:])*$')
@@ -81,6 +90,19 @@ class GroundedAnswerText:
         self.heading = ''
         self.notes = {}
         self.places = [place for source in sources for place in source.get('places', [])]
+        self.trains, self.block_trains = {}, []
+        self.block_subjects, self.block_indent = '', 0
+        self.price_columns = set()
+        self.fares = {}
+        for fare in (fare for source in sources for fare in source.get('fares', [])):
+            self.fares.setdefault(fare['seat'], set()).update(price for price in fare['prices'] if price)
+        for train in (train for source in sources for train in source.get('trains', [])):
+            known = self.trains.setdefault(train['code'], {'times': set(), 'seats': {}, 'offers': set()})
+            known['times'].update(train['times'])
+            if train.get('offer'):
+                known['offers'].add(train['offer'])
+            for seat, price in train['seats'].items():
+                known['seats'].setdefault(seat, set()).add(price)
 
     def note(self, kind):
         self.notes[kind] = {'kind': 'unverified_detail', 'message': MISSING.get(kind, '信息待确认'),
@@ -110,20 +132,118 @@ class GroundedAnswerText:
                 text = f"{slot[1]}（{MISSING['place']}）{slot[3]}"
         return text
 
+    def price_cells(self, text):
+        """A price column may leave the unit to its header; add it so the cells are checked."""
+        if not text.lstrip().startswith('|'):
+            self.price_columns = set()
+            return text
+        cells = text.split('|')
+        header = {index for index, cell in enumerate(cells) if re.search(r'价|费用|合计|总计|CNY|元', cell) and not re.search(r'\d', cell)}
+        if header and not self.price_columns:
+            self.price_columns = header
+            return text
+        for index in self.price_columns & set(range(len(cells))):
+            cells[index] = re.sub(r'(\d+(?:\.\d+)?)(\W*)$', r'\1元\2', cells[index]) if re.fullmatch(r'\W*约?\s*\d+(?:\.\d+)?(?:\s*[-–—~至]\s*\d+(?:\.\d+)?)?\W*', cells[index]) else cells[index]
+        return '|'.join(cells)
+
+    def known_trains(self, text):
+        """Check each named train against its own timetable and fares, not against any train."""
+        def code(match):
+            if match[1] in self.trains:
+                return match[0]
+            self.note('train')
+            return MISSING['train']
+
+        def flight(match):
+            if match[1] in self.trains:
+                return match[0]
+            self.note('flight')
+            return MISSING['flight']
+
+        self.checked_prices = set()
+        text = FLIGHT_CODE.sub(flight, TRAIN_CODE.sub(code, text))
+        named = [name for name in self.trains if re.search(rf'(?<![A-Za-z0-9]){name}(?![0-9])', text)]
+        if not named and self.heading:
+            named = [name for name in self.trains if re.search(rf'(?<![A-Za-z0-9]){name}(?![0-9])', self.heading)]
+        # Fares are often listed on the lines below the train they belong to.
+        if named or not text.strip():
+            self.block_trains = named
+        elif re.search(r'座|卧|票|历时|耗时', text) or re.match(r'\s*\|\s*\|', text):
+            named = self.block_trains
+        if not named:
+            return text
+        times = {time for name in named for time in self.trains[name]['times']}
+
+        def known(hour, minute):
+            return f'{int(hour):02}:{minute}' in times
+
+        def period(match):
+            if known(match[1], match[2]) and known(match[4], match[5]):
+                return match[0]
+            self.note('time')
+            return MISSING['time']
+
+        def cell(match):
+            if known(match[2], match[3]):
+                return match[0]
+            self.note('time')
+            return match[1] + MISSING['time']
+
+        text = TIME_RANGE.sub(period, text)
+        if text.lstrip().startswith('|'):
+            text = re.sub(rf'(\|[^|\d\n]*){CLOCK}(?=[^|\d\n]*(?:\||$))', cell, text)
+
+        def fare(match):
+            prices = {price for name in named for price in self.trains[name]['seats'].get(match[1], ()) if price}
+            # A line may state the overall range first and then give one train as an example.
+            if re.search(r'区间|范围|合计|最低|最高|起', text):
+                prices |= self.fares.get(match[1], set())
+            if any(abs(float(match[3]) - price) < 0.01 for price in prices):
+                self.checked_prices.add(match[3])
+                return match[0]
+            self.note('price')
+            return match[1] + match[2] + MISSING['price']
+
+        return SEAT_PRICE.sub(fare, text)
+
     def line(self, text):
-        text = self.known_places(correct_relative_dates(text, self.now))
+        text = re.sub(r'(?<![A-Za-z0-9.])(\d+)\s*h\s*(\d{1,2})\s*m(?:in)?(?![a-z])', r'\1小时\2分', text, flags=re.I)
+        # Prices are checked in one notation, so “¥295” cannot skip the check.
+        text = re.sub(r'[¥￥]\s*(\d[\d,]*(?:\.\d+)?)(?:\s*元)?', lambda match: match[1].replace(',', '') + '元', text)
+        text = self.known_trains(self.price_cells(self.known_places(correct_relative_dates(text, self.now))))
         cited = set(re.findall(r'\[(E\d+)\]', text))
         by_id = {source['id']: source for source in self.sources}
         text = re.sub(r'\[(E\d+)\]', lambda m: m[0] if m[1] in by_id else '［依据待确认］', text)
-        sources = [source for source in self.sources if not cited or source['id'] in cited]
+        # The computed range backs a “lowest price” sentence even when the query itself is cited.
+        summary = re.search(r'区间|范围|合计|总价|最低|最高|最便宜', text)
+        sources = [source for source in self.sources if not cited or source['id'] in cited or summary and source['label'].startswith('票价汇总')]
 
         def canonical(value):
-            return re.sub(r'[\s*#【】\[\]()（）]', '', value).lower()
+            return re.sub(r'<br\s*/?>|[\s*#【】\[\]()（）]', '', value).lower()
 
         current = canonical(text)
-        context = canonical(self.heading + text)
-        mentioned = {canonical(fact.get('subject', '')) for source in self.sources for fact in source['facts']
-                     if fact.get('subject') and canonical(fact['subject']) in current}
+        below_train = ' '.join(self.block_trains) if re.search(r'座|卧|票|历时|耗时', text) or re.match(r'\s*\|\s*\|', text) else ''
+        subjects = {fact['subject'] for source in self.sources for fact in source['facts'] if fact.get('subject')}
+        # “尖峰酒店（长江大桥店）” may be shortened to “尖峰酒店” unless two branches share that name.
+        branches = {}
+        for subject in subjects:
+            branches.setdefault(canonical(re.split(r'[（(]', subject)[0]), set()).add(subject)
+        short = {canonical(next(iter(full))): name for name, full in branches.items() if len(full) == 1 and len(name) > 3}
+
+        def names(subject, where):
+            return subject in where or subject in short and short[subject] in where
+
+        # In “距黄鹤楼约435米” the tower is only the reference; the line is still about the hotel.
+        about = re.sub('(?:距离|[距离近到])(?:' + '|'.join(map(re.escape, sorted(filter(None, map(canonical, subjects)), key=len, reverse=True))) + ')', '', current) if subjects else current
+        mentioned = {canonical(subject) for subject in subjects if names(canonical(subject), about)}
+        # Details are often indented under the bullet that names the hotel.
+        indent = len(text) - len(text.lstrip())
+        if mentioned:
+            self.block_subjects, self.block_indent = about, indent
+        elif text.strip() and indent <= self.block_indent:
+            self.block_subjects = ''
+        context = canonical(self.heading + below_train + text) + self.block_subjects
+        offers = {f'{price:g}' for code, train in self.trains.items() if canonical(code) in current for price in train['offers']}
         used = set()
         unnamed = {kind: sum(any(fact['kind'] == kind and not fact.get('subject') for fact in source['facts']) for source in self.sources)
                    for kind in METRICS}
@@ -140,15 +260,30 @@ class GroundedAnswerText:
                         continue
                     subject = canonical(fact.get('subject', ''))
                     # A rating for one named hotel cannot establish another's.
-                    if subject and (subject not in context or mentioned and subject not in mentioned):
-                        continue
+                    if subject and (not names(subject, context) or mentioned and subject not in mentioned):
+                        if kind != 'price' or value not in offers or f"{_number(fact['value']) or 0:g}" != value:
+                            continue
                     # Without a citation, only one possible source may answer.
-                    if not subject and source['id'] not in cited and unnamed.get(kind, 0) != 1:
+                    if not subject and source['id'] not in cited and unnamed.get(kind, 0) != 1 and not (summary and source['label'].startswith('票价汇总')):
                         continue
                     if value in _metric_values(fact, unit):
                         used.add(source['id'])
                         return True
             return False
+
+        # “4小时42分” is one duration. Checked apart, each half would look unsupported.
+        kept = []
+
+        def compound(match):
+            minutes = int(match[1]) * 60 + int(match[2])
+            prefix = text[max(0, match.start() - 16):match.start()]
+            if PLANNED_DURATION.search(prefix) or supported('duration', str(minutes), '分钟'):
+                kept.append(match[0])
+                return f'\ue000{chr(0xe100 + len(kept) - 1)}'
+            self.note('duration')
+            return MISSING['duration']
+
+        text = COMPOUND_DURATION.sub(compound, text)
 
         for kind, pattern in METRICS.items():
             def replace(match):
@@ -161,11 +296,19 @@ class GroundedAnswerText:
                     return match[0]
                 if kind == 'duration' and PLANNED_DURATION.search(prefix):
                     return match[0]
-                if supported(kind, match[1], unit):
+                if kind == 'duration' and match[1] == '24' and unit == '小时':
+                    return match[0]    # “24小时开放” is opening information.
+                ends = re.split(r'\s*[-–—~至]\s*', match[1]) if kind == 'price' else [match[1]]
+                if all(supported(kind, end, unit) or kind == 'price' and end in self.checked_prices for end in ends):
                     return match[0]
                 self.note(kind)
                 return MISSING[kind]
             text = pattern.sub(replace, text)
+        text = re.sub(r'(费用待确认)(?:\s*[-–—~至]\s*费用待确认)+', r'\1', text)
+        # “40-60分钟” is one estimate; do not leave half of it behind.
+        text = re.sub(r'\d+(?:\.\d+)?\s*[-–—~至到]\s*(?=(?:耗时|距离)待确认)', '', text)
+
+        text = re.sub('\ue000(.)', lambda match: kept[ord(match[1]) - 0xe100], text)
 
         if re.search(r'开放|营业|入园|开馆|闭馆|休馆', text):
             time_pattern = re.compile(r'\d{1,2}[:：]\d{2}(?:\s*[-–—~至]\s*\d{1,2}[:：]\d{2})?')
@@ -211,7 +354,7 @@ class GroundedAnswerText:
                 used.add(weather[0]['id'])
         if used:
             missing = sorted(used - set(re.findall(r'\[(E\d+)\]', text)))
-            if missing:
+            if missing and not text.lstrip().startswith('|'):
                 text += ' ' + ' '.join(f'[{value}]' for value in missing)
         self.context = (self.context + '\n' + text)[-500:]
         if re.match(r'^\s*(?:#{1,6}\s|\*\*[^*]+\*\*\s*$)', text):

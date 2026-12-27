@@ -12,6 +12,7 @@ const covers = DESTINATIONS.filter((item) => item.domestic);
 const paces = ['不赶路', '人文历史', '吃吃喝喝', '带孩子'];
 const questions = [
   { icon: 'sun', title: '武汉明天适合出门玩吗', query: '武汉明天天气怎么样，适合出门玩吗？' },
+  { icon: 'train', title: '武汉到杭州的高铁', query: '明天从武汉到杭州有哪些高铁？票价和余票怎么样？' },
   { icon: 'route', title: '武汉站到黄鹤楼怎么走', query: '从武汉站坐公共交通去黄鹤楼怎么走，要多久？' },
   { icon: 'food', title: '户部巷附近吃什么', query: '武汉户部巷附近有什么好吃的餐厅？' },
   { icon: 'camera', title: '哪里拍照好看又能带娃', query: '武汉有哪些适合拍照、可以带小孩去的地方？' }

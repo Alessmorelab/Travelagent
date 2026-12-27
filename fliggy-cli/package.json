@@ -1,0 +1,9 @@
+{
+  "name": "roam-fliggy",
+  "private": true,
+  "type": "module",
+  "description": "把飞猪官方命令行工具包成仅供后端容器访问的只读查询接口",
+  "dependencies": {
+    "@fly-ai/flyai-cli": "1.0.16"
+  }
+}

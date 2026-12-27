@@ -194,6 +194,11 @@ class BaiduMCP:
             raise ToolException(AUTH_ERRORS.get(status, f'百度地图 MCP 查询未成功（状态 {status}），请检查查询参数或服务权限'))
         if result.isError and 'Failed to automatically open MCP' in str(data):
             raise ToolException('百度地图返回 MCP（SSE）服务自动开通失败，请在百度地图控制台“我的应用”检查该 AK 的 MCP（SSE）服务状态')
+        # Calling a bad argument an access problem stops the assistant from correcting it.
+        if result.isError and (re.search(r'参数格式错误|经纬度值范围无效|参数错误|参数缺失', str(data)) or name == 'map_weather' and '获取天气信息失败' in str(data)):
+            hint = ('district_id 填六位行政区划代码（如武汉市 420100），或 location 填“经度,纬度”；不能填城市名，不知道时先用 map_geocode 取坐标'
+                    if name == 'map_weather' else '请按工具说明检查坐标顺序与必填项')
+            raise ToolException(f'参数有误：{hint}')
         if result.isError:
             raise ToolException('百度地图 MCP 工具执行失败，请核对服务端 AK、服务权限、应用校验方式和查询参数')
         if data in (None, '', []):

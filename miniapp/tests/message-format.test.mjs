@@ -43,3 +43,9 @@ test('行程详情显示为普通文字，不露出标记符号和依据编号',
   assert.equal(plainMarkdown('*   **地点**：蛇山西坡特1号 [E1]\n\n*   **安排**：游览约2小时。'), '地点：蛇山西坡特1号\n安排：游览约2小时。');
   assert.equal(plainMarkdown(''), '');
 });
+
+test('表格里的换行标签正常换行，其他标签仍按文字显示', () => {
+  const html = formatAssistantMessage('| 席别 | 说明 |\n|---|---|\n| 二等座<br>有票<script>x</script> | 无 |\n\n甲<BR/>乙');
+  assert.ok(html.includes('二等座<br/>有票') && html.includes('甲<br/>乙'));
+  assert.ok(!html.includes('<script>') && html.includes('&lt;script&gt;'));
+});

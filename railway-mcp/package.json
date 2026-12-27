@@ -1,0 +1,8 @@
+{
+  "name": "roam-railway-mcp",
+  "private": true,
+  "description": "固定版本的 12306 只读查询服务，仅供后端容器访问",
+  "dependencies": {
+    "12306-mcp": "0.3.11"
+  }
+}

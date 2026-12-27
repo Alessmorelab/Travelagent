@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 from .errors import ChatError
 
-MODEL_KEYS = {'team': 'TEAM_AGENT_MODEL_ID', 'flights': 'FLIGHT_AGENT_MODEL_ID', 'hotels': 'HOTEL_AGENT_MODEL_ID', 'destinations': 'DESTINATION_AGENT_MODEL_ID'}
+MODEL_KEYS = {'team': 'TEAM_AGENT_MODEL_ID', 'flights': 'FLIGHT_AGENT_MODEL_ID', 'hotels': 'HOTEL_AGENT_MODEL_ID', 'destinations': 'DESTINATION_AGENT_MODEL_ID', 'trains': 'TRAIN_AGENT_MODEL_ID'}
 
 
 def model_for(agent: str):

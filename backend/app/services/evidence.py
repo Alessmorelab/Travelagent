@@ -94,20 +94,36 @@ def query_receipts(evidence, now=None):
         record = {'id': f'E{len(receipts) + 1}', 'label': label[:80],
             'source': str(meta.get('source') or label)[:100],
             'retrieved_at': str(meta.get('retrieved_at') or '')[:80],
-            'received_at': now.isoformat(timespec='seconds'), 'facts': [], 'places': []}
+            'received_at': now.isoformat(timespec='seconds'), 'facts': [], 'places': [], 'trains': [], 'fares': []}
         query = meta.get('query') or meta.get('city') or meta.get('mode')
         if isinstance(query, str):
             record['query'] = query[:120]
         facts, places = record['facts'], record['places']
 
         def add(kind, value, unit, path, subject='', date=''):
-            if len(facts) < 48:
+            if len(facts) < 64:
                 facts.append({'kind': kind, 'value': str(value)[:180], 'unit': unit, 'field': path[:140],
                               'subject': subject[:100], 'date': str(date)[:30]})
 
         def walk(item, path='', subject='', date='', currency=''):
             if isinstance(item, dict):
-                subject = str(item.get('name') or item.get('hotel_name') or subject)
+                if isinstance(item.get('seats'), list) and item.get('name') and len(record['trains']) < 24:
+                    record['trains'].append({'code': str(item['name'])[:10], 'times': [str(item.get(key))[:5] for key in ('departure', 'arrival')],
+                                             'seats': {str(seat.get('seat'))[:10]: seat.get('price') for seat in item['seats'] if isinstance(seat, dict)}})
+                elif item.get('flight_no') and len(record['trains']) < 40:
+                    record['trains'].append({'code': str(item['flight_no'])[:10], 'seats': {},
+                                             'times': [str(item.get(key))[-5:] for key in ('departure', 'arrival')]})
+                elif isinstance(item.get('outbound'), list) and item.get('price'):
+                    # A round trip is one price; either flight number may stand for it.
+                    for leg in [*item['outbound'], *(item.get('inbound') or [])]:
+                        if isinstance(leg, dict) and leg.get('flight_no') and len(record['trains']) < 40:
+                            record['trains'].append({'code': str(leg['flight_no'])[:10], 'seats': {}, 'times': [], 'offer': item['price']})
+                elif item.get('seat_type') and item.get('price_lowest') and len(record['fares']) < 40:
+                    record['fares'].append({'seat': str(item['seat_type'])[:10], 'prices': [item['price_lowest'], item.get('price_highest')]})
+                elif isinstance(item.get('stops'), list) and item.get('train_code'):
+                    record['trains'].append({'code': str(item['train_code'])[:10], 'seats': {}, 'times': [
+                        str(stop.get(key))[:5] for stop in item['stops'][:60] if isinstance(stop, dict) for key in ('arrival', 'departure')]})
+                subject = str(item.get('name') or item.get('hotel_name') or item.get('flight_no') or subject)
                 if (item.get('name') or item.get('hotel_name')) and len(places) < 60:
                     address = item.get('address')
                     places.append({'name': subject[:100], 'address': address[:200] if isinstance(address, str) else ''})

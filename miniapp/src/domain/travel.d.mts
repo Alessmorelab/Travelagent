@@ -4,7 +4,7 @@ import type { MapPlace, Itinerary } from './map-data.mjs';
 import type { QuerySource } from './query-sources.mjs';
 import type { DayChange, DayAdjustmentUndo } from './day-adjustment.mjs';
 export type Tab = 'assistant' | 'trips' | 'favorites' | 'profile';
-export type Agent = 'team' | 'flights' | 'hotels' | 'destinations';
+export type Agent = 'team' | 'trains' | 'flights' | 'hotels' | 'destinations';
 export type Preferences = { origin: string; destination: string; startDate: string; endDate: string; travelers: number; budget: number; style: string };
 export type Connection = { mode: 'demo' | 'live'; apiUrl: string };
 export type Destination = { id: string; name: string; country: string; category: string; tag: string; days: string; budget: number; image: string; color: string; subtitle: string; description: string; domestic?: boolean };

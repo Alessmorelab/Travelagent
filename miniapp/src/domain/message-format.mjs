@@ -16,7 +16,8 @@ function inline(text) {
     }
     start = match.index + value.length;
   }
-  return result + escape(text.slice(start));
+  // Models write <br> inside table cells. It is the only tag allowed through.
+  return (result + escape(text.slice(start))).replace(/&lt;br\s*\/?&gt;/gi, '<br/>');
 }
 
 /** Saved stops keep the reply's Markdown; plain text views drop its marks and citation numbers. */
