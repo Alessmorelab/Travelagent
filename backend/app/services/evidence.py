@@ -7,6 +7,8 @@ import re
 from urllib.parse import urlsplit, urlunsplit
 from zoneinfo import ZoneInfo
 
+# A bare "fee" also matches feels_like, which recorded a temperature as a price.
+PRICE_FIELD = re.compile(r'price|(?:^|_)fees?(?:$|_)|fare|cost|价格', re.I)
 SENSITIVE = re.compile(r'(^|[_-])(ak|sk|key|secret|token|password|authorization|cookie|openid|appid)($|[_-])', re.I)
 NUMBER = r'\d+(?:\.\d+)?'
 METRICS = {
@@ -92,11 +94,11 @@ def query_receipts(evidence, now=None):
         record = {'id': f'E{len(receipts) + 1}', 'label': label[:80],
             'source': str(meta.get('source') or label)[:100],
             'retrieved_at': str(meta.get('retrieved_at') or '')[:80],
-            'received_at': now.isoformat(timespec='seconds'), 'facts': []}
+            'received_at': now.isoformat(timespec='seconds'), 'facts': [], 'places': []}
         query = meta.get('query') or meta.get('city') or meta.get('mode')
         if isinstance(query, str):
             record['query'] = query[:120]
-        facts = record['facts']
+        facts, places = record['facts'], record['places']
 
         def add(kind, value, unit, path, subject='', date=''):
             if len(facts) < 48:
@@ -106,6 +108,9 @@ def query_receipts(evidence, now=None):
         def walk(item, path='', subject='', date='', currency=''):
             if isinstance(item, dict):
                 subject = str(item.get('name') or item.get('hotel_name') or subject)
+                if (item.get('name') or item.get('hotel_name')) and len(places) < 60:
+                    address = item.get('address')
+                    places.append({'name': subject[:100], 'address': address[:200] if isinstance(address, str) else ''})
                 date = item.get('date') or date
                 if not date and re.match(r'^\d{8}', str(item.get('uptime', ''))):
                     stamp = str(item['uptime'])
@@ -124,14 +129,14 @@ def query_receipts(evidence, now=None):
                             add('distance', value, '米', field, subject, date)
                         elif re.search(r'duration|耗时', lower):
                             add('duration', value, '秒', field, subject, date)
-                        elif re.search(r'price|fee|fare|cost|价格', lower) or lower in {'total', 'value', 'amount'} and re.search(r'price|fare|fee', path, re.I):
+                        elif PRICE_FIELD.search(lower) or lower in {'total', 'value', 'amount'} and re.search(r'price|fare|fee', path, re.I):
                             add('price', value, currency or ('元' if '百度' in record['source'] else ''), field, subject, date)
                         elif lower in {'temp', 'high', 'low', 'feels_like'} and str(value) != '999999':
                             add('weather', value, '℃', field, subject, date)
                     if isinstance(value, str):
-                        if re.search(r'open|business|营业|开放|闭馆', field, re.I):
+                        if re.search(r'open|business|hours|营业|开放|闭馆', field, re.I):
                             add('hours', value, '', field, subject, date)
-                        if re.search(r'price|fee|fare|cost|价格', lower):
+                        if PRICE_FIELD.search(lower):
                             for match in METRICS['price'].finditer(value):
                                 add('price', match[1], match[2], field, subject, date)
                         if lower in {'text_day', 'text_night', 'weather', 'text'} and re.search(r'weather|天气|forecast', label + field, re.I):

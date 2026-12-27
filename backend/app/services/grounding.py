@@ -12,7 +12,14 @@ from backend.app.services.evidence import METRICS
 
 RELATIVE_DATE = re.compile(r'(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日\s*[（(](今天|明天|后天|昨天)[）)]')
 MISSING = {'price': '费用待确认', 'distance': '距离待确认', 'duration': '耗时待确认',
-           'rating': '评分待确认', 'exit': '出口待确认', 'transit': '线路待确认', 'hours': '开放时间待确认', 'weather': '天气预报待确认'}
+           'rating': '评分待确认', 'exit': '出口待确认', 'transit': '线路待确认', 'hours': '开放时间待确认', 'weather': '天气预报待确认',
+           'address': '地址待确认', 'place': '地点待核实'}
+# Advice about how long to stay is a plan. Travel time still needs a queried route.
+PLANNED_DURATION = re.compile(r'(?:建议|安排|计划|预留|留出|提前|休息|停留|游玩|游览|参观|逛|小憩|每走|每隔|每游玩|控制在)'
+                              r'(?:游玩|游览|停留|参观|休息|时间|时长|控制在|大约|约|至少|出|个|为|[\s*：:])*$')
+SLOT = re.compile(r'^(\s*(?:[-*+]\s+)?\*\*(?:上午|下午|中午|晚上|傍晚|早上|早晨|\d{1,2}:\d{2})\s*[｜|：:]\s*([^*\n]{1,100})\*\*)(.*)$')
+GENERIC_STOP = re.compile(r'自由|休息|午餐|晚餐|早餐|用餐|美食|抵达|到达|返程|出发|入住|退房|酒店|散步|漫步|周边|附近|待定|兴趣|准备|任选|选择')
+ADDRESS = re.compile(r'(地址\**\s*[：:]\**\s*)([^\n。；;\[（(|]{4,80})')
 
 
 def _number(value):
@@ -73,13 +80,38 @@ class GroundedAnswerText:
         self.context = ''
         self.heading = ''
         self.notes = {}
+        self.places = [place for source in sources for place in source.get('places', [])]
 
     def note(self, kind):
         self.notes[kind] = {'kind': 'unverified_detail', 'message': MISSING.get(kind, '信息待确认'),
                             'retryable': False, 'stage': 'answer_check', 'label': '回答核验'}
 
+    def known_places(self, text):
+        """Compare itinerary stops and addresses with names returned by a provider."""
+        def plain(value):
+            return re.sub(r'[^\w\u4e00-\u9fff]|(?:风景名胜区|风景区|景区|公园|旅游区)', '', value).lower()
+
+        def address(match):
+            value = plain(match[2])
+            if not value or any(value in plain(known) or plain(known) in value for place in self.places
+                                for known in (place['address'], re.sub(r'[（(].*', '', place['address'])) if plain(known)):
+                return match[0]
+            self.note('address')
+            return match[1] + MISSING['address']
+
+        text = ADDRESS.sub(address, text)
+        slot = SLOT.match(text)
+        if slot and self.places and not GENERIC_STOP.search(slot[2]):
+            stops = [plain(part) for part in re.split(r'\s*(?:[&＆+、/→]|或|和|与)\s*', re.sub(r'[（(][^）)]*[）)]', '', slot[2]))]
+            names = [plain(place['name']) for place in self.places]
+            unknown = [stop for stop in stops if len(stop) > 1 and not any(name and (stop in name or name in stop) for name in names)]
+            if unknown:
+                self.note('place')
+                text = f"{slot[1]}（{MISSING['place']}）{slot[3]}"
+        return text
+
     def line(self, text):
-        text = correct_relative_dates(text, self.now)
+        text = self.known_places(correct_relative_dates(text, self.now))
         cited = set(re.findall(r'\[(E\d+)\]', text))
         by_id = {source['id']: source for source in self.sources}
         text = re.sub(r'\[(E\d+)\]', lambda m: m[0] if m[1] in by_id else '［依据待确认］', text)
@@ -93,6 +125,13 @@ class GroundedAnswerText:
         mentioned = {canonical(fact.get('subject', '')) for source in self.sources for fact in source['facts']
                      if fact.get('subject') and canonical(fact['subject']) in current}
         used = set()
+        unnamed = {kind: sum(any(fact['kind'] == kind and not fact.get('subject') for fact in source['facts']) for source in self.sources)
+                   for kind in METRICS}
+        # “交叉口西200米” is part of a returned address, not a route distance.
+        addresses = [place['address'] for place in self.places if len(place['address']) > 5 and place['address'] in text]
+        # A station's address field lists its lines, so naming the station supports them.
+        stations = [place['address'] for place in self.places if re.search(r'\d号线|\d路', place['address'])
+                    and len(place['name']) > 2 and re.split(r'[-(（]', place['name'])[0] in text]
 
         def supported(kind, value, unit):
             for source in sources:
@@ -103,7 +142,8 @@ class GroundedAnswerText:
                     # A rating for one named hotel cannot establish another's.
                     if subject and (subject not in context or mentioned and subject not in mentioned):
                         continue
-                    if not subject and source['id'] not in cited:
+                    # Without a citation, only one possible source may answer.
+                    if not subject and source['id'] not in cited and unnamed.get(kind, 0) != 1:
                         continue
                     if value in _metric_values(fact, unit):
                         used.add(source['id'])
@@ -113,11 +153,13 @@ class GroundedAnswerText:
         for kind, pattern in METRICS.items():
             def replace(match):
                 unit = match[2] or '' if match.lastindex >= 2 else ''
+                if any(match[0] in value for value in addresses) or kind == 'transit' and any(match[0] in value for value in stations):
+                    return match[0]
                 # User budgets and proposed schedules are plans, not quotes.
                 prefix = text[max(0, match.start() - 16):match.start()]
                 if kind == 'price' and re.search(r'预算|计划花费', prefix):
                     return match[0]
-                if kind == 'duration' and re.search(r'(?:建议|安排|计划|预留)(?:游玩|停留|参观|时间|时长|约|为|\s)*$', prefix):
+                if kind == 'duration' and PLANNED_DURATION.search(prefix):
                     return match[0]
                 if supported(kind, match[1], unit):
                     return match[0]

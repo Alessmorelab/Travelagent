@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import re
+import time
 import traceback
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
@@ -20,11 +21,13 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 from backend.app.services.baidu_maps import AUTH_ERRORS
+from backend.app.services.mcp_results import compact, normalize_arguments
 
 TOOL_LABELS = {
     'map_geocode': '百度地图：解析地址',
     'map_reverse_geocode': '百度地图：查询坐标地址',
     'map_search_places': '百度地图：查找地点',
+    'map_search_pro': '百度地图：按需求找地点',
     'map_place_details': '百度地图：查询地点详情',
     'map_directions_matrix': '百度地图：比较路程',
     'map_directions': '百度地图：规划路线',
@@ -33,7 +36,10 @@ TOOL_LABELS = {
     'map_road_traffic': '百度地图：查询路况',
     'map_geoconv': '百度地图：转换坐标',
 }
-HOTEL_TOOLS = {'map_geocode', 'map_reverse_geocode', 'map_search_places', 'map_place_details', 'map_district_search'}
+HOTEL_TOOLS = {'map_geocode', 'map_reverse_geocode', 'map_search_places', 'map_search_pro', 'map_place_details', 'map_district_search'}
+# map_mark uploads the itinerary to a public share page, map_uri opens another app and
+# map_ip_location would locate this server instead of the traveller, so they stay disabled.
+CATALOG_SECONDS = 600
 
 
 def map_transport():
@@ -69,9 +75,12 @@ def protect_mcp_logs():
 
 
 class BaiduMCP:
+    _catalog = {}
+
     def __init__(self, ak=None, session_factory=None):
         self._ak = (os.getenv('BAIDU_MAP_AK', '') if ak is None else ak).strip()
         self._session_factory = session_factory or self._session
+        self._cacheable = session_factory is None
 
     @asynccontextmanager
     async def _session(self):
@@ -129,7 +138,13 @@ class BaiduMCP:
                     return tools
             raise ValueError('Too many tool pages')
 
-        available = await self._execute(list_all)
+        cached = self._catalog.get(self._ak) if self._cacheable else None
+        if cached and time.monotonic() - cached[0] < CATALOG_SECONDS:
+            available = cached[1]
+        else:
+            available = await self._execute(list_all)
+            if self._cacheable:
+                self._catalog[self._ak] = (time.monotonic(), available)
         allowed = HOTEL_TOOLS if agent == 'hotels' else set(TOOL_LABELS)
         result = [self._adapt(item) for item in available if item.name in allowed]
         if not result:
@@ -140,6 +155,7 @@ class BaiduMCP:
         name, schema = remote.name, remote.inputSchema
 
         async def invoke(**arguments):
+            arguments = normalize_arguments(name, arguments)
             invalid = False
             try:
                 validate(arguments, schema)
@@ -182,7 +198,7 @@ class BaiduMCP:
             raise ToolException('百度地图 MCP 工具执行失败，请核对服务端 AK、服务权限、应用校验方式和查询参数')
         if data in (None, '', []):
             raise ToolException('百度地图 MCP 未返回查询数据，请稍后重试')
-        text = self._redact(json.dumps(data, ensure_ascii=False))
+        text = self._redact(json.dumps(compact(name, data), ensure_ascii=False))
         clean = json.loads(text) if len(text) <= 24000 else {'excerpt': text[:24000], 'truncated': True}
         return {'source': '百度地图 MCP',
                 'retrieved_at': datetime.now(ZoneInfo('Asia/Shanghai')).isoformat(timespec='seconds'),

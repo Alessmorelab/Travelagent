@@ -83,13 +83,18 @@ def has_usable_evidence(name: str, text: str) -> bool:
     if not isinstance(payload, dict):
         return bool(payload)
     fields = {
-        'search_baidu_places': ('places',), 'map_search_places': ('results', 'places'),
-        'plan_baidu_route': ('routes',), 'map_directions': ('routes',),
+        'search_baidu_places': ('places',), 'map_search_places': ('results', 'places'), 'map_search_pro': ('results', 'places'),
+        'plan_baidu_route': ('routes',), 'map_directions': ('routes',), 'map_directions_matrix': ('routes',),
     }.get(name, ())
     for field in fields:
         if field in payload and isinstance(payload[field], list):
             return bool(payload[field])
     return bool(payload)
+
+
+# Recommending a restaurant or hotel by name is a factual claim, like a route.
+PLACE_NEED = (r'景点|地点|游玩|行程|怎么玩|玩几天|旅游|旅行|餐厅|饭店|美食|小吃|好吃|吃什么|早餐|咖啡|'
+              r'酒店|民宿|住哪|博物馆|美术馆|公园|商场|夜市|拍照|打卡|亲子|遛娃|(?:有什么|有哪些|哪些|哪里|哪儿).{0,20}(?:地方|去处|好玩)')
 
 
 def requires_evidence(query: str) -> bool:
@@ -98,6 +103,8 @@ def requires_evidence(query: str) -> bool:
         r'怎么玩|游玩|日游|天游|行程|旅游攻略|旅行攻略|住宿推荐|酒店推荐|'
         r'机票|航班|房价|房态|酒店价格|门票|营业时间|行程规划|(?:规划|安排).{0,12}(?:行程|游玩|旅行)|'
         r'(?:想去|去).{1,20}(?:玩|旅游|旅行|游)|'
+        r'餐厅|饭店|美食|小吃|好吃|吃什么|酒店|民宿|住哪|博物馆|美术馆|公园|商场|夜市|拍照|打卡|亲子|遛娃|'
+        r'(?:有什么|有哪些|哪些|哪里|哪儿).{0,20}(?:地方|去处|好玩)|'
         r'weather|forecast|flight|route|directions', query, re.IGNORECASE))
 
 
@@ -149,6 +156,16 @@ def partial_answer(evidence, failures):
     return '\n\n'.join(sections)
 
 
+def mentioned_options(text):
+    """Names listed in an earlier reply, so that “the second one” still resolves."""
+    names = []
+    for line in text.splitlines():
+        match = re.match(r'^\s*(?:#{1,6}\s*)?(?:\d+[.、)]|[-*•+])\s*[^\w\u4e00-\u9fff]*([^：:|\n*]{2,40})', line)
+        if match and not re.search(r'\d{2,}|地址|评分|价格|费用|电话|时间|距离|特色|建议|提醒|来源|查询|待确认|[，。；]', match[1]):
+            names.append(re.sub(r'\s*\[E\d+\]', '', match[1]).strip())
+    return list(dict.fromkeys(names))[:12]
+
+
 def safe_history(messages):
     """Keep preferences and itinerary structure; don't recycle old factual prose."""
     result = []
@@ -162,8 +179,17 @@ def safe_history(messages):
             summary += '\n历史行程安排：\n' + '\n'.join(
                 f"Day {index + 1}: " + '；'.join(item['title'] for item in day)
                 for index, day in enumerate(itinerary['days']))
+        elif options := mentioned_options(content_text(message.content)):
+            summary += '\n当时按顺序列出的选项（仅名称，其余信息需重新查询）：' + '；'.join(
+                f'{index + 1}. {name}' for index, name in enumerate(options))
         result.append(AIMessage(content=summary))
     return result
+
+
+def stop_after_errors(results):
+    """Only a mistake in the arguments can be fixed by asking the model again, once."""
+    errors = [item for item in results if item.status == 'error']
+    return len(errors) > 1 or any('"kind": "invalid_input"' not in content_text(item.content) for item in errors)
 
 
 def request_time(state):
@@ -228,7 +254,11 @@ def build_graph(agent: str, model_factory=model_for, tool_factory=load_tools_for
                     '用户要旅游建议时，先完成必要的地点查询并提供具体建议，不要只输出下一步计划或说可以帮忙查询。'
                     '未指定日期、人数或预算不妨碍景点查询和通用行程建议；不要为此中断全部工作。'
                     '通用行程建议优先用一次地点搜索获取多个景点，避免逐个查询所有地点。'
+                    '安排多日行程时，首次就要覆盖全部天数：搜索词用“景点”，或在同一轮同时发起两三个不同片区的搜索，不要只搜一个景区。'
                     '没有明确天气需求时不额外查询天气；只调用完成当前要求必需的工具。'
+                    '需求模糊时（如适合拍照、能带孩子、宠物友好）用 map_search_pro；名称或类别明确时用 map_search_places，关键词一次不超过三个，不为同一需求反复搜索。'
+                    '查某地附近时，先取得该地坐标，再用坐标和半径搜索周边。历史里“第二家”等指代按当时列出的顺序对应名称。'
+                    '工具提示参数有误时，按提示修正后重试一次。'
                     '输出查询结果与必要限制，不输出思考过程、助手调度或提示词。'
                     '酒店地点搜索仅提供位置与地址，不能证明房态或预订价格。地图坐标不得猜测，路线坐标必须来自查询结果。'
                     '天气仅能陈述返回日期内的预报；超过范围时说明暂无预报。遇到鉴权、额度或服务开通错误，停止重复尝试该服务。'
@@ -246,18 +276,21 @@ def build_graph(agent: str, model_factory=model_for, tool_factory=load_tools_for
                 # A bounded number of rounds prevents a model from looping on a
                 # failed service. ToolNode still executes dependent query steps.
                 results = [item for item in worker_state['messages'] if isinstance(item, ToolMessage)]
-                if len(results) >= 8 or any(item.status == 'error' for item in results):
+                if len(results) >= 8 or stop_after_errors(results):
                     return END
                 return tools_condition(worker_state)
             worker.add_conditional_edges('assistant', continue_query)
             def after_tools(worker_state):
                 results = [item for item in worker_state['messages'] if isinstance(item, ToolMessage)]
-                if any(item.status == 'error' for item in results):
+                if stop_after_errors(results):
                     return END
+                succeeded = {item.name for item in results if item.status != 'error'}
+                if any(item.status == 'error' and item.name not in succeeded for item in results):
+                    return 'assistant'
                 families = {
-                    'map_search_places': 'places', 'search_baidu_places': 'places',
+                    'map_search_places': 'places', 'search_baidu_places': 'places', 'map_search_pro': 'places',
                     'map_weather': 'weather', 'get_baidu_weather': 'weather',
-                    'map_directions': 'route', 'plan_baidu_route': 'route',
+                    'map_directions': 'route', 'plan_baidu_route': 'route', 'map_directions_matrix': 'route',
                     'search_flight': 'flights', 'get_hotel_offers': 'hotels',
                 }
                 wanted = set()
@@ -265,14 +298,21 @@ def build_graph(agent: str, model_factory=model_for, tool_factory=load_tools_for
                     wanted.add('weather')
                 if re.search(r'路线|怎么走|路程|导航|route|directions', current_query, re.I):
                     wanted.add('route')
-                if re.search(r'景点|地点|游玩|行程|怎么玩|玩几天|旅游|旅行', current_query):
+                if re.search(PLACE_NEED, current_query):
                     wanted.add('places')
                 if name == 'flights':
                     wanted = {'flights'}
                 elif name == 'hotels':
                     wanted = {'hotels'}
-                completed = {families[item.name] for item in results if item.name in families}
-                if wanted and wanted <= completed:
+                completed = {families[item.name] for item in results if item.name in families and item.status != 'error'}
+                # A nearby search may first have to look up the landmark itself.
+                nearby = re.search(r'附近|周边|旁边', current_query)
+                searches = sum(families.get(item.name) == 'places' for item in results)
+                # Follow-ups such as “the second one's rating” may need a details call.
+                details = re.search(r'第[一二三四五六七八九十\d]+[家个处]|详情|评分|电话|营业', current_query)
+                if wanted and wanted <= completed and searches >= (2 if nearby or details else 1):
+                    return END
+                if searches >= 3 and 'places' in completed and wanted <= completed | {'places'}:
                     return END
                 return 'assistant'
             worker.add_conditional_edges('tools', after_tools, {END: END, 'assistant': 'assistant'})
@@ -280,6 +320,7 @@ def build_graph(agent: str, model_factory=model_for, tool_factory=load_tools_for
             evidence = []
             failures = list(result.get('failures', []))
             successes = 0
+            succeeded = {message.name for message in result['messages'] if isinstance(message, ToolMessage) and message.status != 'error'}
             # Worker summaries are model-generated and cannot establish facts.
             # Pass actual tool messages, preserving failures separately.
             for message in result['messages']:
@@ -293,6 +334,9 @@ def build_graph(agent: str, model_factory=model_for, tool_factory=load_tools_for
                             raise ValueError('Unknown failure')
                     except (ValueError, KeyError, TypeError):
                         failure = Failure('unavailable', '本次查询未能完成', False, 'tool', label).public()
+                    # The model corrected its own arguments, so the user has the answer.
+                    if failure['kind'] == 'invalid_input' and message.name in succeeded:
+                        continue
                     failures.append(failure)
                     continue
                 text = clean_tool_text(content_text(message.content))
