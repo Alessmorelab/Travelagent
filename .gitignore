@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 build/
 dist/
+dist-web/
 wheels/
 *.egg-info/
 .venv/

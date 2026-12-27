@@ -13,7 +13,23 @@ export const AGENTS = [
   { id: 'hotels', label: '找酒店', icon: 'bed-outline' },
   { id: 'destinations', label: '探索目的地', icon: 'compass-outline' },
 ];
+// Map and route queries cover mainland China, so these come first and lead the home page.
 export const DESTINATIONS = [
+  { id: 'hangzhou', name: '杭州', country: '浙江', category: '城市漫游', tag: '城市漫游', days: '3天2晚', budget: 2600, domestic: true,
+    image: 'https://images.unsplash.com/photo-1748334157078-8df2225e1592?auto=format&fit=crop&w=900&q=80',
+    color: '#2f5f8f', subtitle: '柳丝垂到湖面，风从对岸来。', description: '沿着西湖慢慢走，累了就坐下喝一杯龙井。傍晚留给苏堤，看远山一层层淡下去。' },
+  { id: 'guilin', name: '桂林', country: '广西', category: '山野之间', tag: '山野之间', days: '4天3晚', budget: 3200, domestic: true,
+    image: 'https://images.unsplash.com/photo-1557750223-53916b138a90?auto=format&fit=crop&w=900&q=80',
+    color: '#7d97a3', subtitle: '一条江，绕过一百座山。', description: '从高处看漓江转弯，再下到水边坐一段竹筏。清晨的雾最好，记得早起一天。' },
+  { id: 'wuhan', name: '武汉', country: '湖北', category: '城市漫游', tag: '城市漫游', days: '3天2晚', budget: 2400, domestic: true,
+    image: 'https://images.unsplash.com/photo-1782793395553-d448690e90ac?auto=format&fit=crop&w=900&q=80',
+    color: '#1f4a8a', subtitle: '入夜以后，黄鹤楼亮了。', description: '早上在户部巷过早，下午去湖北省博物馆听一次编钟，晚上到江边等两岸的灯。' },
+  { id: 'chongqing', name: '重庆', country: '重庆', category: '城市漫游', tag: '城市漫游', days: '3天2晚', budget: 2600, domestic: true,
+    image: 'https://images.unsplash.com/photo-1567014688543-cc4abffb061a?auto=format&fit=crop&w=900&q=80',
+    color: '#12303b', subtitle: '山城的灯，是一层一层亮的。', description: '坐轻轨穿过楼群，钻进巷子找一家火锅。夜里到江对岸，看整座洪崖洞倒映在水里。' },
+  { id: 'zhangjiajie', name: '张家界', country: '湖南', category: '山野之间', tag: '山野之间', days: '4天3晚', budget: 3600, domestic: true,
+    image: 'https://images.unsplash.com/photo-1543569128-1221ed287623?auto=format&fit=crop&w=900&q=80',
+    color: '#5e7466', subtitle: '走进一片长在云里的石林。', description: '在峰林之间走一天栈道，把索道留给天气最好的上午。带一件防风外套。' },
   { id: 'kyoto', name: '京都', country: '日本', category: '城市漫游', tag: '秋日限定', days: '4天3晚', budget: 8000,
     image: 'https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?auto=format&fit=crop&w=1000&q=85',
     color: '#6f7b5b', subtitle: '在古寺与小巷之间，收藏秋天。', description: '清晨走进安静的寺院，午后沿着小巷散步。留一点时间给偶遇的咖啡馆，也留一点空白给自己。' },

@@ -1,3 +1,4 @@
+import { plainMarkdown } from './message-format.mjs';
 const dateValue = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(`${value}T00:00:00Z`))
   && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
 
@@ -33,11 +34,11 @@ export function formatTripText(trip) {
     activities.forEach((activity) => {
       lines.push(`${activity.time}｜${activity.title}`);
       if (activity.place?.address) lines.push(`地址：${activity.place.address}`);
-      if (activity.detail) lines.push(activity.detail);
+      if (activity.detail) lines.push(plainMarkdown(activity.detail));
     });
   });
   if (trip.userNotes) lines.push('', '出行备注', trip.userNotes);
-  if (trip.notes) lines.push('', '原回复附注（原始日期与实时信息需重新确认）', trip.notes);
+  if (trip.notes) lines.push('', '原回复附注（原始日期与实时信息需重新确认）', plainMarkdown(trip.notes));
   lines.push('', '此为行程安排，开放时间、价格与预订情况请在出行前核实。');
   const text = lines.join('\n');
   if (text.length > 50000) throw new Error('行程内容过长，请缩短备注后再复制');

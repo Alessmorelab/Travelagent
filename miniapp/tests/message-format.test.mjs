@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatAssistantMessage } from '../src/domain/message-format.mjs';
+import { formatAssistantMessage, plainMarkdown } from '../src/domain/message-format.mjs';
 
 test('旅行回复的标题、加粗、列表和行内代码显示为排版而非标记', () => {
   const html = formatAssistantMessage('### 武汉三日游\n\n**第一天**\n- 黄鹤楼\n- 东湖\n\n1. 先预约\n2. 再出发\n\n乘坐 `地铁2号线`。');
@@ -37,4 +37,9 @@ test('编号列表被说明段落分开时保留原编号', () => {
   assert.match(html, /<ol start="1"/);
   assert.match(html, /<ol start="2"/);
   assert.match(html, /<ol start="3"/);
+});
+
+test('行程详情显示为普通文字，不露出标记符号和依据编号', () => {
+  assert.equal(plainMarkdown('*   **地点**：蛇山西坡特1号 [E1]\n\n*   **安排**：游览约2小时。'), '地点：蛇山西坡特1号\n安排：游览约2小时。');
+  assert.equal(plainMarkdown(''), '');
 });

@@ -26,7 +26,7 @@ test('保存失败提示优先于普通提示，点击重试后显示进度并�
   const compiled = { exports: {} };
   new Function('require', 'module', 'exports', code)((name) => {
     if (name === '@tarojs/components') return { View: 'view', Text: 'text', Button: 'button' };
-    if (name === '@tarojs/taro') return {};
+    if (name === '@tarojs/taro' || name === './icon' || name === './nav') return {};
     if (name === './stores/travel') return { store };
     if (name === './domain/travel.mjs') return { DESTINATIONS: [], AGENTS: [] };
     return require(name);

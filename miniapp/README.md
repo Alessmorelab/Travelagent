@@ -1,6 +1,6 @@
 # 远行 Roam · 微信小程序
 
-Taro 4.3 + React 18 + TypeScript，接入现有 FastAPI / LangGraph 旅行助手。四个原生小程序页面：助手、行程、收藏、我的。保留米白、森林绿与目的地图片的设计。
+Taro 4.3 + React 18 + TypeScript，接入现有 FastAPI / LangGraph 旅行助手。四个页面：助手、行程、收藏、我的。界面以目的地照片为主，控件只用黑白，黄色只标记“正在进行”；同一套代码另可编译为网页（`npm run build:web`），宽屏排版在 `src/web.scss`。
 
 ## 直接导入体验
 

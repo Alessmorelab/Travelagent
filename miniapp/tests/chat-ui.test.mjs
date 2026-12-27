@@ -15,7 +15,7 @@ const { code } = transformSync(source, {
 const compiled = { exports: {} };
 new Function('require', 'module', 'exports', code)((name) => {
   if (name === '@tarojs/components') return { View: 'view', Text: 'text', Button: 'button', Textarea: 'textarea', RichText: 'rich-text' };
-  if (name === '@tarojs/taro' || name === './components' || name === './stores/travel') return {};
+  if (name === '@tarojs/taro' || name === './components' || name === './icon' || name === './stores/travel') return {};
   if (name === './domain/travel.mjs') return { AGENTS: [] };
   if (name === './domain/query-sources.mjs') return { readSources: () => [] };
   if (name === './domain/map-data.mjs') return { itineraryForMessage: () => null };

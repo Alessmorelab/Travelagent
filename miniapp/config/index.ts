@@ -16,18 +16,28 @@ function buildApiUrl(value: string | undefined): string | null {
   return url.href.replace(/\/+$/, '');
 }
 
+const web = process.env.TARO_ENV === 'h5';
+// The web package is served next to its API, unless a separate address is built in.
+const apiUrl = web && !process.env.ROAM_API_URL ? 'window.location.origin' : JSON.stringify(buildApiUrl(process.env.ROAM_API_URL));
+
 const config: IProjectConfig = {
   projectName: 'roam-wechat-miniapp',
   date: '2026-10-17',
   designWidth: 750,
   deviceRatio: { 640: 2.34 / 2, 750: 1, 828: 1.81 / 2 },
   sourceRoot: 'src',
-  outputRoot: process.env.ROAM_PREVIEW_BUILD === '1' ? 'build/weapp-preview' : 'dist',
+  outputRoot: web ? 'dist-web' : process.env.ROAM_PREVIEW_BUILD === '1' ? 'build/weapp-preview' : 'dist',
   framework: 'react',
   compiler: 'webpack5',
   plugins: [],
-  defineConstants: { __ROAM_DEFAULT_API_URL__: JSON.stringify(buildApiUrl(process.env.ROAM_API_URL)) },
+  defineConstants: { __ROAM_DEFAULT_API_URL__: apiUrl },
   cache: { enable: false },
+  h5: {
+    publicPath: '/', router: { mode: 'hash' },
+    output: { filename: 'js/[name].[contenthash:8].js', chunkFilename: 'js/[name].[contenthash:8].js' },
+    miniCssExtractPluginOption: { filename: 'css/[name].[contenthash:8].css', chunkFilename: 'css/[name].[contenthash:8].css' },
+    postcss: { pxtransform: { enable: true, config: { baseFontSize: 20, minRootSize: 16, maxRootSize: 22 } } }
+  },
   mini: {
     postcss: {
       pxtransform: { enable: true, config: {} },

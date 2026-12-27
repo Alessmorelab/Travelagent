@@ -86,8 +86,9 @@ test('地图按天查询，同名地点需选择，实际路径与失败路段�
   });
   const compiled = { exports: {} };
   new Function('require', 'module', 'exports', code)((name) => {
-    if (name === '@tarojs/components') return { Button: 'button', Input: 'input', Map: 'map', ScrollView: 'scroll', Text: 'text', View: 'view' };
-    if (name === '@tarojs/taro') return { openLocation: async () => {} };
+    if (name === '@tarojs/components') return { Button: 'button', Input: 'input', ScrollView: 'scroll', Text: 'text', View: 'view' };
+    if (name === './travel-map') return { TravelMap: 'map' };
+    if (name === './open-place') return { openPlace: async () => {} };
     if (name === './domain/map-data.mjs') return { validPlace };
     if (name === './services/wechat.mjs') return { createMiniController };
     if (name === './saved-place-button') return { SavedPlaceButton: () => null };
@@ -126,7 +127,7 @@ test('地图按天查询，同名地点需选择，实际路径与失败路段�
   assert.deepEqual(routes.at(-1).segments, [0], 'Only the changed road segment should be queried again');
   map = flatten(container).find((node) => node.type === 'map');
   assert.equal(map.props.markers[0].longitude, 114.8);
-  const day2 = flatten(container).find((node) => node.type === 'view' && node.props.className === 'day-tab ' && textOf(node) === 'DAY 02');
+  const day2 = flatten(container).find((node) => node.type === 'view' && node.props.className === 'day-tab ' && textOf(node) === '第 2 天');
   day2.props.onClick(); await settle();
   map = flatten(container).find((node) => node.type === 'map');
   assert.equal(map.props.markers.length, 1);

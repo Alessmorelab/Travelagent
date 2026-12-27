@@ -1,27 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
 import Taro, { useDidHide, useShareAppMessage } from '@tarojs/taro';
-import { Button, ScrollView, Text, View } from '@tarojs/components';
+import { Button, Input, ScrollView, Swiper, SwiperItem, Text, View } from '@tarojs/components';
 import { AGENTS, DESTINATIONS } from '../../domain/travel.mjs';
-import { ConnectionSheet, DestinationCard, DestinationSheet, ModePill, PreferenceSheet, Sheet, Toast } from '../../components';
+import { ConnectionSheet, DestinationCard, DestinationSheet, ModePill, PreferenceSheet, Scenic, Sheet, Toast } from '../../components';
 import { sendQuery, store, useTravelState } from '../../stores/travel';
 import { ChatComposer, ChatMessage, HistorySheet } from '../../chat-components';
+import { Icon } from '../../icon';
+import { navMetrics } from '../../nav';
 
-const starters = [
-  { icon: '⌖', title: '规划武汉3天行程', query: '想去武汉玩3天，帮我安排一个不赶路的行程。' },
-  { icon: '↗', title: '黄鹤楼到省博怎么走', query: '帮我查黄鹤楼和湖北省博物馆的位置，以及两地之间怎么走。' },
-  { icon: '☀', title: '武汉明天适合出游吗', query: '武汉明天天气怎么样，适合出门玩吗？' },
-  { icon: '♡', title: '周末去哪里放松', query: '想找个适合周末放松的地方，有什么建议？' },
-  { icon: '⌖', title: '成都三天怎么玩', query: '帮我规划一份成都三天的旅行建议。' },
-  { icon: '↗', title: '杭州西湖怎么逛', query: '第一次去杭州西湖，帮我安排一天的步行路线。' },
-  { icon: '☀', title: '出发前要准备什么', query: '出门旅行前，有哪些东西和事项需要准备？' },
-  { icon: '♡', title: '两人旅行预算怎么定', query: '两个人旅行，怎么合理安排交通、住宿和餐饮预算？' }
+const covers = DESTINATIONS.filter((item) => item.domestic);
+const paces = ['不赶路', '人文历史', '吃吃喝喝', '带孩子'];
+const questions = [
+  { icon: 'sun', title: '武汉明天适合出门玩吗', query: '武汉明天天气怎么样，适合出门玩吗？' },
+  { icon: 'route', title: '武汉站到黄鹤楼怎么走', query: '从武汉站坐公共交通去黄鹤楼怎么走，要多久？' },
+  { icon: 'food', title: '户部巷附近吃什么', query: '武汉户部巷附近有什么好吃的餐厅？' },
+  { icon: 'camera', title: '哪里拍照好看又能带娃', query: '武汉有哪些适合拍照、可以带小孩去的地方？' }
 ];
 type Panel = 'trip' | 'preferences' | 'connection' | 'history' | 'tools' | 'explore' | null;
 
 export default function AssistantPage() {
   const state = useTravelState('assistant');
   const [draft, setDraft] = useState('');
-  const [starterPage, setStarterPage] = useState(0);
+  const [slide, setSlide] = useState(0);
+  const [city, setCity] = useState('');
+  const [days, setDays] = useState(3);
+  const [pace, setPace] = useState(paces[0]);
   const [detail, setDetail] = useState('');
   const [panel, setPanel] = useState<Panel>(null);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
@@ -33,7 +36,7 @@ export default function AssistantPage() {
   const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const messages = state.messages.filter((message) => message.agent === state.agent);
   const last = messages.at(-1);
-  const title = messages.find((message) => message.role === 'user')?.content || '远行 · 旅行助手';
+  const title = messages.find((message) => message.role === 'user')?.content || '新的对话';
   const conversationId = state.activeChats[state.agent] || state.agent;
 
   useShareAppMessage(() => ({ title: '远行 AI · 一起聊聊你的下一站', path: '/pages/assistant/index' }));
@@ -46,7 +49,8 @@ export default function AssistantPage() {
     following.current = true; setAwayFromBottom(false);
   }, [conversationId]);
   useEffect(() => {
-    if (!following.current || scrollTimer.current) return;
+    // The empty home page starts at its photo, not at its last line.
+    if (!messages.length || !following.current || scrollTimer.current) return;
     scrollTimer.current = setTimeout(() => {
       scrollTimer.current = null;
       if (following.current) scrollToLatest();
@@ -70,57 +74,75 @@ export default function AssistantPage() {
     if (value.trim().length > 4000) { store.toast('消息最长4000字'); return; }
     scrollToLatest(); sendQuery(value); setDraft('');
   };
-  const newChat = () => { store.newConversation('team'); setDraft(''); scrollToLatest(); };
+  const newChat = () => { store.newConversation('team'); setDraft(''); setCity(''); };
 
-  return <View className={`dialogue-page ${keyboardHeight ? 'keyboard-open' : ''}`} style={{ paddingBottom: `${keyboardHeight}px` }}>
-    <View className='dialogue-header'>
-      <Button className='dialogue-header-button' disabled={state.busy} onClick={() => openPanel('history')} ariaLabel='历史对话'>☰</Button>
-      <View className='dialogue-heading'><Text className='dialogue-title'>{title}</Text>{state.agent !== 'team' && <Text className='dialogue-subtitle'>{AGENTS.find((agent) => agent.id === state.agent)?.label}</Text>}</View>
-      <Button className='dialogue-header-button new-chat' disabled={state.busy} onClick={newChat} ariaLabel='新对话'>＋</Button>
+  // The photo on screen is a suggestion: planning works without typing anything.
+  const target = city.trim() || covers[slide].name;
+  const plan = () => send(`想去${target}玩${days}天，偏好${pace}，帮我安排每天的行程。`);
+  const { top, bar, side } = navMetrics();
+  const home = state.hydrated && !messages.length;
+
+  return <View className={`chat-page ${keyboardHeight ? 'keyboard-open' : ''}`} style={{ paddingBottom: `${keyboardHeight}px` }}>
+    <View className={`chat-header ${home ? 'over-photo' : ''}`} style={{ paddingTop: `${top}px`, paddingRight: `${side}px`, minHeight: `${top + bar}px` }}>
+      <Button className='chat-header-button' disabled={state.busy} onClick={() => openPanel('history')} ariaLabel='历史对话'><Icon name='clock' /></Button>
+      {!home && <Button className='chat-header-button' disabled={state.busy} onClick={newChat} ariaLabel='新对话'><Icon name='edit' /></Button>}
+      {!home && <View className='chat-heading'><Text className='chat-title'>{title}</Text>{state.agent !== 'team' && <Text className='chat-subtitle'>{AGENTS.find((agent) => agent.id === state.agent)?.label}</Text>}</View>}
     </View>
     <Toast state={state} />
-    <ScrollView id='conversation-scroll' className='conversation-scroll' scrollY enhanced scrollIntoView={anchor}
+    <ScrollView key={home ? 'home' : 'conversation'} id='conversation-scroll' className='conversation-scroll' scrollY enhanced scrollIntoView={anchor}
       scrollWithAnimation={false} lowerThreshold={80}
       onTouchStart={() => { touching.current = true; }} onTouchEnd={() => { touching.current = false; }} onTouchCancel={() => { touching.current = false; }}
       onScroll={(event) => {
         const nearBottom = event.detail.scrollHeight - event.detail.scrollTop - visibleHeight.current < 80;
         if (touching.current || nearBottom) { following.current = nearBottom; setAwayFromBottom(!nearBottom); }
       }} onScrollToLower={() => { following.current = true; setAwayFromBottom(false); }}>
-      <View className='conversation-content'>
+      <View className={`conversation-content ${home ? 'is-home' : ''}`}>
         {!state.hydrated ? <Text className='loading-text'>正在打开对话…</Text> : messages.length ? messages.map((message, index) =>
           <ChatMessage key={message.id} message={message} state={state} latest={index === messages.length - 1} />)
-          : <View className='atlas-welcome'>
-            <View className='atlas-cover'>
-              <Text className='atlas-imprint'>ROAM  /  FIELD ATLAS</Text>
-              <Text className='atlas-cover-title'>下一站，{ '\n' }想去哪儿？</Text>
-              <View className='atlas-caption'><Text>图版 01 · 山间河谷</Text><Text>ALPINE PASS</Text></View>
+          : <View className='home'>
+            <View className='hero'>
+              <Swiper className='hero-swiper' circular onChange={(event) => setSlide(event.detail.current)}>
+                {covers.map((destination) => <SwiperItem key={destination.id}><Scenic destination={destination} className='hero-photo'>
+                  <View className='hero-copy'><Text className='hero-name'>{destination.name}</Text><Text className='hero-line'>{destination.subtitle}</Text></View>
+                </Scenic></SwiperItem>)}
+              </Swiper>
+              <View className='hero-dots'>{covers.map((destination, index) => <View key={destination.id} className={index === slide ? 'active' : ''} />)}</View>
             </View>
-            <View className='atlas-section'><Text>从一个问题出发</Text><Button className='atlas-link' onClick={() => setStarterPage((page) => (page + 1) % 2)}>换一组 ↻</Button></View>
-            <View className='conversation-starters'>{starters.slice(starterPage * 4, starterPage * 4 + 4).map((item) => <Button className='conversation-starter' key={item.title} onClick={() => send(item.query)}><Text className='starter-symbol'>{item.icon}</Text><Text>{item.title}</Text><Text className='starter-arrow'>↗</Text></Button>)}</View>
-            <Button className='atlas-explore' onClick={() => openPanel('explore')}><Text>目的地灵感</Text><Text>翻开图册 ↗</Text></Button>
+            <View className='planner'>
+              <View className='planner-city'><Icon name='pin' /><Input value={city} maxlength={30} placeholder={covers[slide].name} ariaLabel='目的地城市' confirmType='done' onInput={(event) => setCity(event.detail.value)} />
+                <View className='stepper'>
+                  <Button disabled={days <= 1} onClick={() => setDays(days - 1)} ariaLabel='减少一天'><Icon name='minus' /></Button>
+                  <Text>{days} 天</Text>
+                  <Button disabled={days >= 7} onClick={() => setDays(days + 1)} ariaLabel='增加一天'><Icon name='plus' /></Button></View></View>
+              <View className='planner-styles'>{paces.map((item) => <Button key={item} className={pace === item ? 'active' : ''} onClick={() => setPace(item)}>{item}</Button>)}</View>
+              <Button className='planner-submit' disabled={state.busy} onClick={plan}>规划{target} {days} 天</Button>
+            </View>
+            <View className='section-title'><Text>或者直接问</Text></View>
+            <ScrollView scrollX className='ask-row-list'>{questions.map((item) => <Button className='ask-card' key={item.query} onClick={() => send(item.query)}><Icon name={item.icon} /><Text>{item.title}</Text></Button>)}</ScrollView>
+            <View className='section-title'><Text>下一站灵感</Text><Button className='text-button' onClick={() => openPanel('explore')}>全部</Button></View>
+            <ScrollView scrollX className='inspiration-row'>{DESTINATIONS.map((destination) => <DestinationCard key={destination.id} destination={destination} state={state} onClick={() => setDetail(destination.id)} />)}</ScrollView>
           </View>}
-        {state.error && <View className='dialogue-error'><Text>{state.error}</Text><View className='dialogue-error-actions'>
-          <Button onClick={() => { scrollToLatest(); sendQuery(state.lastQuery || '', true); }}>重试</Button>
-          <Button onClick={() => openPanel('connection')}>检查连接</Button>
+        {state.error && <View className='chat-error'><Text>{state.error}</Text><View>
+          <Button className='text-button' onClick={() => { scrollToLatest(); sendQuery(state.lastQuery || '', true); }}>重试</Button>
+          <Button className='text-button' onClick={() => openPanel('connection')}>检查连接</Button>
         </View></View>}
         <View id='conversation-end' className='conversation-end' />
       </View>
     </ScrollView>
-    {awayFromBottom && <Button className='latest-message-button' onClick={scrollToLatest} ariaLabel='回到最新消息'>↓ 最新消息</Button>}
-    <View className='dialogue-bottom'>
+    {awayFromBottom && <Button className='latest-message-button' onClick={scrollToLatest} ariaLabel='回到最新消息'>回到最新</Button>}
+    <View className='chat-bottom'>
       <ChatComposer busy={state.busy} blocked={!!panel || !!detail || !state.hydrated} value={draft} onChange={setDraft}
         onSend={() => send()} onStop={() => store.cancelMessage()} onMore={() => openPanel('tools')} onKeyboardHeight={setKeyboardHeight} />
-      <View className='dialogue-footer'><Button onClick={() => openPanel('connection')} ariaLabel='旅行服务设置'><ModePill state={state} /></Button></View>
+      <View className='chat-footer'><Button onClick={() => openPanel('connection')} ariaLabel='旅行服务设置'><ModePill state={state} /></Button></View>
     </View>
     {detail && <DestinationSheet id={detail} state={state} onClose={() => setDetail('')} />}
     {(panel === 'trip' || panel === 'preferences') && <PreferenceSheet kind={panel} state={state} onClose={() => setPanel(null)} />}
     {panel === 'connection' && <ConnectionSheet state={state} onClose={() => setPanel(null)} />}
     {panel === 'history' && <HistorySheet state={state} onClose={() => setPanel(null)} />}
-    {panel === 'tools' && <Sheet title='旅行工具' onClose={() => setPanel(null)}><View className='chat-tool-menu'>
-      <Button onClick={() => setPanel('preferences')}><Text>☷</Text><View><Text>旅行偏好</Text><Text>保存出发地、日期、人数和预算</Text></View><Text>›</Text></Button>
-      <Button onClick={() => setPanel('trip')}><Text>＋</Text><View><Text>新建行程草稿</Text><Text>把想法整理成一段旅程</Text></View><Text>›</Text></Button>
-      <Button onClick={() => setPanel('explore')}><Text>⌖</Text><View><Text>旅行灵感</Text><Text>看看值得出发的地方</Text></View><Text>›</Text></Button>
-    </View></Sheet>}
-    {panel === 'explore' && <Sheet title='给出发一点灵感' onClose={() => setPanel(null)}><View className='destination-grid'>{DESTINATIONS.map((destination) => <DestinationCard key={destination.id} destination={destination} state={state} onClick={() => { setPanel(null); setDetail(destination.id); }} />)}</View></Sheet>}
+    {panel === 'tools' && <Sheet title='旅行工具' onClose={() => setPanel(null)}>
+      {([['settings', '旅行偏好', '出发地、日期、人数和预算', 'preferences'], ['plus', '新建行程', '自己动手排一份每日安排', 'trip'], ['compass', '目的地灵感', '还没想好去哪儿时看看', 'explore']] as const).map(([icon, name, detailText, next]) =>
+        <Button className='menu-row' key={next} onClick={() => setPanel(next)}><Icon name={icon} /><View><Text>{name}</Text><Text>{detailText}</Text></View><Icon name='right' /></Button>)}
+    </Sheet>}
+    {panel === 'explore' && <Sheet title='目的地灵感' onClose={() => setPanel(null)}><View className='destination-grid'>{DESTINATIONS.map((destination) => <DestinationCard key={destination.id} destination={destination} state={state} onClick={() => { setPanel(null); setDetail(destination.id); }} />)}</View></Sheet>}
   </View>;
 }

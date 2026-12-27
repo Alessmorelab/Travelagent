@@ -5,7 +5,8 @@ import type { Tab } from '../domain/travel.mjs';
 import { createMiniController, createMiniFetch, createMiniStorage, validateMiniConnection } from '../services/wechat.mjs';
 import { createChatClient } from '../services/chat-client.mjs';
 
-const storage = createMiniStorage(Taro);
+// Explicit calls, because the web build only includes the Taro APIs it can see by name.
+const storage = createMiniStorage({ getStorageSync: (key: string) => Taro.getStorageSync(key), setStorageSync: (key: string, value: string) => Taro.setStorageSync(key, value) });
 const fetch = createMiniFetch({ request: (options) => Taro.request(options) });
 export const chatClient = createChatClient({ storage, fetch, connectSocket: (options) => Taro.connectSocket(options) });
 

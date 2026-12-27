@@ -1,0 +1,79 @@
+// 只在网页版加载。大写 PX 不参与缩放，用于电脑宽屏排版。
+taro-button-core { display: block; width: auto; }
+taro-button-core + taro-button-core { margin-top: 0; }
+taro-button-core[disabled='false'] { opacity: 1; }
+taro-button-core:not([disabled='true']) { cursor: pointer; }
+.day-tab, .filter, .mode-option, .settings-row, .history-copy, .stop-copy, .destination-card > taro-view-core { cursor: pointer; }
+.primary-button, .secondary-button, .chat-header-button, .glass-button, .composer-more, .composer-send, .sheet-close, .menu-row, .stop-node, .stop-heading, .transfer-day, .favorite-button { display: flex; }
+.text-button, .ask-card { display: inline-flex; }
+.ask-row, .planner-submit, .menu-row, .adjust-slot, .transfer-day, .map-candidate, .stop-heading, .full-width, .sheet-footer > .primary-button { width: 100%; }
+taro-input-core { display: flex; align-items: center; }
+// Taro rewrites tag names in styles, so the inner fields are matched by class.
+.weui-input { width: 100%; height: 100%; font: inherit; }
+.weui-input::placeholder, .taro-textarea::placeholder { color: #666e7a; font-weight: 400; }
+.taro-textarea { background: transparent; font: inherit; resize: none; }
+taro-text-core { font-size: inherit; }
+// Taro 会给每个页面写入白色底，这里需要覆盖。
+body, .taro_page, .taro-tabbar__panel { background: #f6f7f8 !important; }
+.chat-page { height: calc(100vh - 50PX); height: calc(100dvh - 50PX); }
+.route-sketch { position: relative; height: auto; background: #eef0f2; }
+.route-sketch svg { display: block; width: 100%; }
+.route-sketch > span { position: absolute; right: 24px; bottom: 16px; color: #666e7a; font-size: 22px; }
+:focus-visible { outline: 3PX solid #2f6bff; outline-offset: 2PX; }
+.scenic-image { transition: transform .6s ease; }
+@media (hover: hover) { .destination-card:hover .scenic-image { transform: scale(1.05); } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+@media (min-width: 960PX) {
+  // 底部标签改成左侧导航
+  .taro-tabbar__container { flex-direction: row-reverse; }
+  .taro-tabbar__container > .taro-tabbar__panel { flex: 1; min-width: 0; height: 100vh; padding: 0; }
+  .taro-tabbar__container > .taro-tabbar__tabbar { flex: none; width: 92PX; height: 100vh; border-right: 1PX solid #e6e8eb; background: #fff; }
+  .taro-tabbar__tabbar .weui-tabbar { position: static; flex-direction: column; justify-content: center; gap: 12PX; width: 100%; height: 100%; border: 0; }
+  .taro-tabbar__tabbar .weui-tabbar::before { display: none; }
+  .taro-tabbar__tabbar .weui-tabbar__item { flex: none; width: 100%; padding: 10PX 0; }
+
+  .page { max-width: 1120PX; margin: 0 auto; padding: 40PX 48PX 72PX; }
+  .page-heading { padding-top: 0 !important; }
+  .toast { top: 32PX; }
+  .map-frame { max-width: 1024PX; }
+
+  .chat-page { height: 100vh; }
+  .chat-header { padding: 10PX 32PX !important; }
+  .conversation-content:not(.is-home) { max-width: 820PX; margin: 0 auto; padding-top: 32PX; }
+  .chat-bottom { padding: 12PX 32PX; }
+  .chat-bottom > * { max-width: 820PX; margin: 0 auto; }
+
+  .hero-swiper { height: 54vh; min-height: 400PX; }
+  .hero-copy { left: max(48PX, calc(50% - 512PX)); bottom: 128PX; }
+  .hero-name { font-size: 104PX; }
+  .hero-line { font-size: 20PX; }
+  .hero-dots { right: max(48PX, calc(50% - 512PX)); bottom: 136PX; }
+  .planner { display: grid; grid-template-columns: minmax(250PX, 1fr) auto 200PX; align-items: center; gap: 24PX; max-width: 1024PX; margin: -64PX auto 0; padding: 22PX 24PX; border-radius: 32PX; }
+  .planner-city .weui-input { font-size: 22PX; }
+  .planner-styles { gap: 8PX; margin: 0; }
+  .planner-submit { margin: 0; }
+  .home { padding-bottom: 48PX; }
+  .home > .section-title { max-width: 1024PX; margin: 48PX auto 18PX; }
+  .ask-row-list, .inspiration-row { display: grid; gap: 18PX; width: auto; max-width: 1024PX; margin: 0 auto; overflow: visible !important; white-space: normal; }
+  .ask-row-list { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .inspiration-row { grid-template-columns: repeat(auto-fill, minmax(220PX, 1fr)); }
+  .ask-row-list .ask-card, .ask-row-list .ask-card:first-child, .inspiration-row .destination-card, .inspiration-row .destination-card:first-child { width: auto; margin: 0; }
+  .destination-card .scenic { height: 290PX; }
+  .destination-grid { grid-template-columns: repeat(auto-fill, minmax(220PX, 1fr)); }
+
+  // 行程：左边是照片，右边是每天的安排
+  .trip-page { display: grid; grid-template-columns: minmax(360PX, 42%) minmax(0, 1fr); padding: 0; }
+  .scenic.trip-cover { position: sticky; top: 0; height: 100vh; }
+  .trip-bar { height: auto !important; padding: 28PX !important; }
+  .trip-copy { right: 44PX; bottom: 56PX; left: 44PX; }
+  .trip-title { font-size: 48PX; }
+  .trip-body { max-width: 760PX; margin: 0; padding: 40PX 48PX 72PX; border-radius: 0; }
+  .trip-tools { justify-content: flex-start; gap: 36PX; }
+  .scenic.profile-cover { height: 340PX; }
+  .profile-body { max-width: 720PX; margin: -110PX auto 0; }
+
+  .sheet-backdrop { align-items: center; justify-content: center; }
+  .sheet { width: 560PX; height: min(720PX, 88vh); border-radius: 32PX; }
+  .scenic.detail-image { height: 360PX; }
+}

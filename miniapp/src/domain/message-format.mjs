@@ -8,7 +8,7 @@ function inline(text) {
   while ((match = pattern.exec(text))) {
     result += escape(text.slice(start, match.index));
     const value = match[0];
-    if (value.startsWith('`')) result += `<code style="background:#eef1eb;padding:2px 4px;border-radius:4px;">${escape(value.slice(1, -1))}</code>`;
+    if (value.startsWith('`')) result += `<code style="background:#eef0f2;padding:2px 4px;border-radius:4px;">${escape(value.slice(1, -1))}</code>`;
     else if (value.startsWith('**') || value.startsWith('__')) result += `<strong>${escape(value.slice(2, -2))}</strong>`;
     else {
       const [, label, url] = /^\[([^\]]+)\]\((.+)\)$/.exec(value);
@@ -17,6 +17,12 @@ function inline(text) {
     start = match.index + value.length;
   }
   return result + escape(text.slice(start));
+}
+
+/** Saved stops keep the reply's Markdown; plain text views drop its marks and citation numbers. */
+export function plainMarkdown(text) {
+  return String(text || '').split('\n').map((line) => line.replace(/^\s*(?:[-*+]\s+|#{1,6}\s+)/, '').replace(/\*\*|__|`/g, '').replace(/\s*\[E\d+\]/g, '').trim())
+    .filter(Boolean).join('\n');
 }
 
 export function formatAssistantMessage(content) {
@@ -31,7 +37,7 @@ export function formatAssistantMessage(content) {
     if (list.length) blocks.push(`<${listTag}${listTag === 'ol' ? ` start="${listStart}"` : ''} style="margin:0 0 14px;padding-left:22px;">${list.map((line) => `<li style="margin:5px 0;">${inline(line)}</li>`).join('')}</${listTag}>`);
     list = []; listTag = ''; listStart = 1;
   };
-  const flushCode = () => { blocks.push(`<pre style="white-space:pre-wrap;word-break:break-all;background:#eef1eb;padding:12px;border-radius:10px;margin:8px 0 14px;"><code>${escape(code.join('\n'))}</code></pre>`); code = null; };
+  const flushCode = () => { blocks.push(`<pre style="white-space:pre-wrap;word-break:break-all;background:#eef0f2;padding:12px;border-radius:10px;margin:8px 0 14px;"><code>${escape(code.join('\n'))}</code></pre>`); code = null; };
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index];
     if (/^\s*```/.test(line)) {
@@ -48,7 +54,7 @@ export function formatAssistantMessage(content) {
       const rows = []; index += 2;
       for (; index < lines.length && lines[index].includes('|') && lines[index].trim(); index++) rows.push(cells(lines[index]));
       index--;
-      const cell = (value, tag) => `<${tag} style="${tag === 'th' ? 'background:#e4eadc;color:#183f3c;' : ''}border:1px solid #c9cec0;padding:8px;text-align:left;vertical-align:top;word-break:break-word;">${inline(value)}</${tag}>`;
+      const cell = (value, tag) => `<${tag} style="${tag === 'th' ? 'background:#eef0f2;color:#15181d;' : ''}border:1px solid #e6e8eb;padding:8px;text-align:left;vertical-align:top;word-break:break-word;">${inline(value)}</${tag}>`;
       blocks.push(`<table style="border-collapse:collapse;width:100%;table-layout:fixed;margin:12px 0;font-size:13px;"><thead><tr>${header.map((value) => cell(value, 'th')).join('')}</tr></thead><tbody>${rows.map((row) => `<tr>${header.map((_, i) => cell(row[i] || '', 'td')).join('')}</tr>`).join('')}</tbody></table>`);
       continue;
     }
@@ -56,7 +62,7 @@ export function formatAssistantMessage(content) {
     const item = /^\s*(?:([-*+])\s+|(\d+)[.)、]\s+)(.+)$/.exec(line);
     if (heading) {
       flushParagraph(); flushList();
-      blocks.push(`<h3 style="font-family:'Songti SC',serif;font-size:${heading[1].length <= 2 ? 20 : 17}px;line-height:1.5;margin:18px 0 8px;color:#183f3c;font-weight:600;">${inline(heading[2])}</h3>`);
+      blocks.push(`<h3 style="font-size:${heading[1].length <= 2 ? 22 : 18}px;line-height:1.5;margin:22px 0 8px;color:#15181d;font-weight:600;">${inline(heading[2])}</h3>`);
     } else if (item) {
       flushParagraph();
       const tag = item[1] ? 'ul' : 'ol';
@@ -65,9 +71,9 @@ export function formatAssistantMessage(content) {
       listTag = tag; list.push(item[3]);
     } else if (/^\s*>\s?/.test(line)) {
       flushParagraph(); flushList();
-      blocks.push(`<blockquote style="border-left:3px solid #ad462c;padding:6px 10px;margin:10px 0;background:#f3edde;color:#40554b;">${inline(line.replace(/^\s*>\s?/, ''))}</blockquote>`);
+      blocks.push(`<blockquote style="border-left:3px solid #ffd54a;padding:6px 10px;margin:10px 0;background:#ffffff;color:#4b525c;">${inline(line.replace(/^\s*>\s?/, ''))}</blockquote>`);
     } else if (/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(line)) {
-      flushParagraph(); flushList(); blocks.push('<hr style="border:0;border-top:1px solid #e4e8dc;margin:16px 0;"/>');
+      flushParagraph(); flushList(); blocks.push('<hr style="border:0;border-top:1px solid #e6e8eb;margin:16px 0;"/>');
     } else if (!line.trim()) { flushParagraph(); flushList(); }
     else { flushList(); paragraph.push(line); }
   }

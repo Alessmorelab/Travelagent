@@ -6,6 +6,7 @@ import { samePlace } from './domain/saved-places.mjs';
 import type { State, Trip } from './domain/travel.mjs';
 import type { MapPlace } from './domain/map-data.mjs';
 import { Sheet } from './components';
+import { Icon } from './icon';
 
 export function AddPlaceSheet({ place, state, preferredTrip, onChoose, onClose, onNoTrip }: {
   place: MapPlace; state: State; preferredTrip?: Trip;
@@ -30,25 +31,25 @@ export function AddPlaceSheet({ place, state, preferredTrip, onChoose, onClose, 
     try { onChoose(trip.id, selectedDay); }
     catch (e) { setError((e as Error).message); }
   };
-  return <Sheet title='加入每日行程' folio='03  /  PLACE TRANSFER' onClose={onClose} footer={<>
+  return <Sheet title='加入行程' onClose={onClose} footer={<>
     {error && <Text className='form-error'>{error}</Text>}
     {choice ? <Button className='primary-button' disabled={choice.full && !choice.existing} onClick={add}>
       {choice.existing ? `查看第 ${selectedDay + 1} 天的安排` : choice.full ? '当天已满，请另选日期' : `加入第 ${selectedDay + 1} 天`}
     </Button> : <Button className='primary-button' onClick={onNoTrip}>前往行程页</Button>}
   </>}>
-    <View className='transfer-place'><Text className='folio-code'>选定地点{place.city ? `  /  ${place.city}` : ''}</Text>
-      <Text className='transfer-title'>{place.name}</Text><Text className='transfer-address'>{place.address || '地址未提供'}</Text></View>
+    <View className='transfer-place'><Text className='place-name'>{place.name}</Text>
+      <Text className='place-address'>{place.address || '地址未提供'}</Text></View>
     {!trip ? <Text className='note'>请先创建或保存一份自己的行程，再选择加入哪一天。</Text> : <>
-      <View className='form-field'><Text className='field-label'>选择行程</Text><Picker mode='selector' range={trips.map((item) => item.title)} value={Math.max(0, trips.indexOf(trip))} onChange={(e) => { setTripId(trips[Number(e.detail.value)]?.id || ''); setDay(0); setError(''); }}><View className='form-input date-value'>{trip.title}<Text>⌄</Text></View></Picker></View>
-      <View className='atlas-section'><Text>选择日期</Text><Text className='folio-code'>DAY INDEX</Text></View>
+      <View className='form-field'><Text className='field-label'>选择行程</Text><Picker mode='selector' range={trips.map((item) => item.title)} value={Math.max(0, trips.indexOf(trip))} onChange={(e) => { setTripId(trips[Number(e.detail.value)]?.id || ''); setDay(0); setError(''); }}><View className='form-input date-value'>{trip.title}<Icon name='down' /></View></Picker></View>
+      <Text className='field-label'>加到哪一天</Text>
       {choices.map((item, index) => <Button key={index} className={`transfer-day ${index === selectedDay ? 'selected' : ''}`}
         ariaLabel={`第 ${index + 1} 天，${item.date || '日期待定'}，${item.count} 项安排${item.existing ? '，已含此地点' : item.full ? '，已满' : ''}${index === selectedDay ? '，已选中' : ''}`}
         onClick={() => { setDay(index); setError(''); }}>
-        <View className='transfer-number'><Text>DAY</Text><Text>{String(index + 1).padStart(2, '0')}</Text></View>
+        <Text className='day-badge'>第 {index + 1} 天</Text>
         <View className='transfer-day-copy'><Text>{item.date || '日期待定'} · {item.count} 项安排</Text>
           <Text>{item.summary || '还没有安排'}{item.count > 2 ? ' …' : ''}</Text>
           {(item.existing || item.full) && <Text className='transfer-badge'>{item.existing ? '已含此地点' : '当天已满'}</Text>}</View>
-        <Text className='transfer-radio'>{index === selectedDay ? '✓' : ''}</Text>
+        <Text className='transfer-check'>{index === selectedDay ? '✓' : ''}</Text>
       </Button>)}
       <Text className='sheet-description'>新地点会排在所选日期的末尾，游览时间可稍后填写。</Text>
     </>}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import Taro from '@tarojs/taro';
-import { Button, Input, Map as NativeMap, ScrollView, Text, View } from '@tarojs/components';
+import { Button, Input, ScrollView, Text, View } from '@tarojs/components';
+import { TravelMap } from './travel-map';
+import { openPlace } from './open-place';
 import type { Activity, State } from './domain/travel.mjs';
 import type { MapPlace } from './domain/map-data.mjs';
 import { validPlace } from './domain/map-data.mjs';
@@ -135,28 +136,27 @@ export function ItineraryMap({ state, kind, id, days, destination, onClose, samp
     latitude: chosen[index]!.latitude, longitude: chosen[index]!.longitude, title: `${index + 1}. ${chosen[index]!.name}`,
     iconPath: '/assets/tabs/map-active.png', width: 28, height: 28 }] : []);
   const center = markers.find((marker) => marker.id === (selected ?? -1) + 1) || markers[0];
-  const polyline = (selectionDay === dayKey ? legs : []).filter((leg) => !leg.failure && leg.points).map((leg) => ({ points: leg.points!, color: '#376654', width: 5, arrowLine: true }));
-  const open = (place: MapPlace) => { void Taro.openLocation({ latitude: place.latitude, longitude: place.longitude, name: place.name, address: place.address }).catch(() => setError('暂时无法打开位置，请检查微信权限或稍后重试')); };
+  const polyline = (selectionDay === dayKey ? legs : []).filter((leg) => !leg.failure && leg.points).map((leg) => ({ points: leg.points!, color: '#2f6bff', width: 5, arrowLine: true }));
+  const open = (place: MapPlace) => { void openPlace(place).catch(() => setError('暂时无法打开位置，请检查微信权限或稍后重试')); };
 
-  return <View className='page itinerary-map-page'>
-    <View className='route-mast'><Text className='folio-code'>02  /  ROUTE ATLAS</Text><Button className='atlas-link' onClick={onClose}>← 返回</Button></View>
-    <View className='route-heading'><Text className='route-title'>行程地图</Text><Text className='route-page-no'>DAY {String(day + 1).padStart(2, '0')}</Text></View>
-    <ScrollView scrollX className='day-tabs'>{days.map((_, index) => <View key={index} className={`day-tab ${day === index ? 'active' : ''}`} onClick={() => setDay(index)}><Text>DAY {String(index + 1).padStart(2, '0')}</Text></View>)}</ScrollView>
-    <View className='route-plate'>
-      {center ? <NativeMap className='place-map' latitude={center.latitude} longitude={center.longitude} markers={markers} polyline={polyline}
+  return <View className='page'>
+    <View className='map-bar'><Button className='map-back' onClick={onClose} ariaLabel='返回行程'>‹</Button><Text className='map-title'>行程地图</Text></View>
+    <ScrollView scrollX className='day-tabs'>{days.map((_, index) => <View key={index} className={`day-tab ${day === index ? 'active' : ''}`} onClick={() => setDay(index)}><Text>第 {index + 1} 天</Text></View>)}</ScrollView>
+    <View className='map-frame'>
+      {center ? <TravelMap className='place-map' latitude={center.latitude} longitude={center.longitude} markers={markers} polyline={polyline}
         includePoints={markers.map(({ latitude, longitude }) => ({ latitude, longitude }))} scale={12}
         onMarkerTap={(event) => setSelected(Number(event.detail.markerId) - 1)} onError={() => setError('地图加载失败，请检查网络或微信开发者工具')} />
-        : <View className='route-frontispiece'><Text>{sample ? '示例行程' : searching ? '正在查询地点…' : '等待地点确认'}</Text><Text>{sample ? '可切换日期，浏览当天的站点' : '确认地点后，在此查看地图'}</Text></View>}
-      <View className='route-key'><Text>第 {day + 1} 天 · {activities.length} 项安排</Text><Text>已标记 {markers.length} 处</Text></View>
+        : <View className='map-waiting'><Text>{sample ? '示例行程' : searching ? '正在查询地点…' : '等待地点确认'}</Text><Text>{sample ? '可切换日期，浏览当天的站点' : '确认地点后，在此查看地图'}</Text></View>}
+      <View className='map-summary'><Text>{activities.length} 项安排</Text><Text>已标记 {markers.length} 处</Text></View>
     </View>
     {allowed && <><Text className='field-label'>所在城市</Text>
-    <View className='route-lookup'><Input className='form-input' value={city} maxlength={50} placeholder='填写行程所在城市' onInput={(event) => { searchGeneration.current++; searchControl.current?.abort(); setSearching(false); setCity(event.detail.value); }} />
-      <Button className='primary-button' loading={searching} disabled={searching} onClick={() => void search()}>查询当天地点</Button></View></>}
+    <View className='map-lookup'><Input className='form-input' value={city} maxlength={50} placeholder='填写行程所在城市' onInput={(event) => { searchGeneration.current++; searchControl.current?.abort(); setSearching(false); setCity(event.detail.value); }} />
+      <Button className='primary-button' loading={searching} disabled={searching} onClick={() => void search()}>查地点</Button></View></>}
     {(days[day]?.length || 0) > 12 && <Text className='note'>当前显示前12项安排，请拆分较长的行程。</Text>}
     {!allowed && !sample && <Text className='note'>连接真实服务后可查询地点与路线。</Text>}
     {error && <Text className='form-error'>{error}</Text>}
-    {(allowed || !!legs.length) && <><View className='atlas-section'><Text>路段与交通</Text><Text className='folio-code'>TRANSIT</Text></View>
-    <View className='map-mode-options'>{modes.map((item) => <Button key={item.id} className={`map-mode ${mode === item.id ? 'active' : ''}`} onClick={() => setMode(item.id)}>{item.label}</Button>)}</View>
+    {(allowed || !!legs.length) && <><View className='section-title'><Text>路段与交通</Text></View>
+    <View className='segments'>{modes.map((item) => <Button key={item.id} className={mode === item.id ? 'active' : ''} onClick={() => setMode(item.id)}>{item.label}</Button>)}</View>
     {routing && <Text className='note'>正在查询实际路线…</Text>}
     {!ready && <Text className='note'>至少确认两个地点后显示路线；休息等安排可选择“不显示在地图”。</Text>}
     {ready && !routing && !legs.length && <Button className='text-button' onClick={() => void calculate()}>计算当天路线</Button>}
@@ -166,12 +166,12 @@ export function ItineraryMap({ state, kind, id, days, destination, onClose, samp
       {!leg.failure && <Text className='muted'>来源：{leg.source} · {leg.retrieved_at}</Text>}
     </View>)}
     {legs.some((leg) => leg.failure) && <Button className='text-button' disabled={routing || !allowed} onClick={() => void calculate(true)}>仅重试失败路段</Button>}</>}
-    <View className='atlas-section'><Text>当天站点</Text><Text className='folio-code'>STOP INDEX</Text></View>
+    <View className='section-title'><Text>当天站点</Text></View>
     <Text className='sheet-description'>{sample ? '以下为示例安排，未查询实际位置或路线。' : '同名地点请先核对地址，再选择对应的一项。'}</Text>
     {activities.map((activity, index) => <View key={`${day}-${index}-${activity.title}`} className={`map-stop ${selected === index ? 'selected' : ''}`}>
       <Button className='stop-heading' onClick={() => setSelected(index)}>
-        <Text className='stop-number'>{String(index + 1).padStart(2, '0')}</Text>
-        <View><Text className='stop-time'>{activity.time} · {excluded.includes(index) ? '已隐藏' : chosen[index] ? '已确认' : '待核对'}</Text><Text className='map-stop-title'>{activity.title}</Text></View>
+        <Text className='stop-number'>{index + 1}</Text>
+        <View><Text className='stop-meta'>{activity.time} · {excluded.includes(index) ? '已隐藏' : chosen[index] ? '已确认' : '待核对'}</Text><Text className='stop-title'>{activity.title}</Text></View>
       </Button>
       {activity.groupTitle && <Text className='note'>同一时段：{activity.groupTitle}</Text>}
       {activity.alternatives?.length && !chosen[index] && !excluded.includes(index) ? <View><Text className='note'>请从以下安排中选择一项，再核对具体地点。</Text>{activity.alternatives.map((name) => <Button key={name} className='map-candidate' disabled={searching || !allowed} onClick={() => { setOptions((previous) => ({ ...previous, [index]: name })); void search(false, { index, query: name }); }}>{name}</Button>)}</View> : null}

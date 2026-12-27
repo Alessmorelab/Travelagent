@@ -1,14 +1,15 @@
 export default defineAppConfig({
   pages: ['pages/assistant/index', 'pages/trips/index', 'pages/favorites/index', 'pages/profile/index'],
   window: {
+    navigationStyle: 'custom',
     navigationBarTitleText: '远行 Roam',
-    navigationBarBackgroundColor: '#f7f4eb',
+    navigationBarBackgroundColor: '#ffffff',
     navigationBarTextStyle: 'black',
-    backgroundColor: '#f7f4eb',
+    backgroundColor: '#f6f7f8',
     backgroundTextStyle: 'dark'
   },
   tabBar: {
-    color: '#596b60', selectedColor: '#183f3c', backgroundColor: '#f7f4eb', borderStyle: 'white',
+    color: '#7a828e', selectedColor: '#15181d', backgroundColor: '#ffffff', borderStyle: 'white',
     list: [
       { pagePath: 'pages/assistant/index', text: '助手', iconPath: 'assets/tabs/compass.png', selectedIconPath: 'assets/tabs/compass-active.png' },
       { pagePath: 'pages/trips/index', text: '行程', iconPath: 'assets/tabs/map.png', selectedIconPath: 'assets/tabs/map-active.png' },

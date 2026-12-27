@@ -1,0 +1,8 @@
+*
+!package.json
+!package-lock.json
+!babel.config.js
+!tsconfig.json
+!config
+!src
+!nginx.conf
