@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Taro from '@tarojs/taro';
 import { Button, Input, RichText, Text, Textarea, View } from '@tarojs/components';
 import type { ChatSnapshot, Message, Progress, State } from './domain/travel.mjs';
@@ -31,6 +31,25 @@ export function QuerySources({ sources, available, onClose }: { sources: QuerySo
   </Sheet>;
 }
 
+/** Taro's web field sends on Enter but still adds the line break, and it also
+ * sends when Enter only picks a word in a Chinese input method. */
+function EnterToSend({ onSend }: { onSend: () => void }) {
+  const send = useRef(onSend);
+  send.current = onSend;
+  useEffect(() => {
+    if (process.env.TARO_ENV !== 'h5') return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' || !(event.target as Element | null)?.closest?.('.composer-input')) return;
+      event.stopPropagation();
+      if (event.isComposing || event.keyCode === 229 || event.shiftKey) return;
+      event.preventDefault(); send.current();
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, []);
+  return null;
+}
+
 export function ChatComposer({ busy, blocked, value, onChange, onSend, onStop, onMore, onKeyboardHeight }: {
   busy: boolean; blocked: boolean; value: string; onChange: (value: string) => void;
   onSend: () => void; onStop: () => void; onMore: () => void; onKeyboardHeight: (height: number) => void;
@@ -48,6 +67,7 @@ export function ChatComposer({ busy, blocked, value, onChange, onSend, onStop, o
       <Button className={`composer-send ${busy ? 'stop' : ''}`} disabled={blocked || (!busy && !value.trim())}
         onClick={busy ? onStop : onSend} ariaLabel={busy ? '停止生成' : '发送消息'}><Icon name={busy ? 'stop' : 'send'} /></Button>
     </View>
+    <EnterToSend onSend={() => { if (!busy && !blocked) onSend(); }} />
   </View>;
 }
 

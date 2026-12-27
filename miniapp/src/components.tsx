@@ -43,9 +43,11 @@ export function FavoriteButton({ destination, state }: { destination: Destinatio
 export function Scenic({ destination, className = '', children }: PropsWithChildren<{ destination: Destination; className?: string }>) {
   const [failed, setFailed] = useState(false);
   useEffect(() => { setFailed(false); }, [destination.id]);
+  // A full-window photo on a computer needs more pixels than a card on a phone.
+  const full = process.env.TARO_ENV === 'h5' && /hero|cover/.test(className) && window.innerWidth >= 960;
   // Without the photo the colour still carries white text, so nothing becomes unreadable.
-  return <View className={`scenic ${className}`} style={{ backgroundColor: destination.color }}>
-    {!failed && <Image className='scenic-image' src={destination.image} mode='aspectFill' onError={() => setFailed(true)} />}
+  return <View className={`scenic ${className}`} style={{ backgroundColor: destination.color, ...(full && { backgroundImage: `url(${destination.image})`, backgroundSize: 'cover', backgroundPosition: 'center' }) }}>
+    {!failed && <Image className='scenic-image' src={full ? destination.image.replace('w=900', 'w=1800') : destination.image} mode='aspectFill' onError={() => setFailed(true)} />}
     <View className='scenic-shade' />{children}
   </View>;
 }
