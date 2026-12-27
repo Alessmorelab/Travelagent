@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Text, View } from '@tarojs/components';
-import { ConnectionSheet, coverFor, PreferenceSheet, Scenic, Toast } from '../../components';
+import { ConnectionSheet, coverFor, PreferenceSheet, Presence, Scenic, Toast } from '../../components';
 import { Icon } from '../../icon';
 import { useTravelState } from '../../stores/travel';
 import { HistorySheet } from '../../chat-components';
@@ -25,8 +25,8 @@ export default function ProfilePage() {
     </View>
     <Text className='note'>{state.connection.mode === 'demo' ? '当前使用示例内容。' : '对话会发送到你配置的后端。'}收藏、偏好和行程保存在这台设备上。</Text>
     </View>
-    {sheet === 'preferences' && <PreferenceSheet kind='preferences' state={state} onClose={() => setSheet(null)} />}
-    {sheet === 'connection' && <ConnectionSheet state={state} onClose={() => setSheet(null)} />}
-    {sheet === 'history' && <HistorySheet state={state} onClose={() => setSheet(null)} />}
+    <Presence>{sheet === 'preferences' && <PreferenceSheet kind='preferences' state={state} onClose={() => setSheet(null)} />}</Presence>
+    <Presence>{sheet === 'connection' && <ConnectionSheet state={state} onClose={() => setSheet(null)} />}</Presence>
+    <Presence>{sheet === 'history' && <HistorySheet state={state} onClose={() => setSheet(null)} />}</Presence>
   </View>;
 }

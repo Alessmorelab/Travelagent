@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { PropsWithChildren, ReactNode } from 'react';
 import Taro from '@tarojs/taro';
 import { Button, Image, Input, Picker, ScrollView, Text, View } from '@tarojs/components';
-import { DESTINATIONS, AGENTS, DEFAULT_API_URL } from './domain/travel.mjs';
+import { DESTINATIONS, DEFAULT_API_URL } from './domain/travel.mjs';
 import type { Destination, Preferences, State } from './domain/travel.mjs';
 import { goTab, sendQuery, store } from './stores/travel';
 import { Icon } from './icon';
@@ -25,16 +25,16 @@ export function Toast({ state }: { state: State }) {
       {state.saving ? '正在保存…' : '重试保存'}
     </Button>
   </View>;
-  return state.toast ? <View className='toast'>{state.toast}</View> : null;
+  const action = state.toastAction;
+  // Keyed by its text, so a new message replays the entrance.
+  return !state.toast ? null : action ? <View className='toast has-action' key={state.toast}><Text>{state.toast}</Text>
+    <Button onClick={() => { store.toast(''); action.run(); }}>{action.label}</Button></View> : <View className='toast' key={state.toast}>{state.toast}</View>;
 }
 export function Empty({ icon, title, description, action, onClick }: { icon: string; title: string; description: string; action: string; onClick: () => void }) {
   return <View className='empty'><Icon name={icon} /><Text className='empty-title'>{title}</Text><Text className='empty-description'>{description}</Text><Button className='primary-button' onClick={onClick}>{action}</Button></View>;
 }
 export function Filters({ state }: { state: State }) {
   return <ScrollView scrollX className='filters'>{['全部', '山野之间', '城市漫游', '海边放空'].map((filter) => <Text key={filter} className={`filter ${state.filter === filter ? 'active' : ''}`} onClick={() => store.setFilter(filter)}>{filter}</Text>)}</ScrollView>;
-}
-export function AgentChoices({ state }: { state: State }) {
-  return <ScrollView scrollX className='agent-options'>{AGENTS.map((agent) => <Button key={agent.id} disabled={state.busy} className={`agent-chip ${state.agent === agent.id ? 'active' : ''}`} onClick={() => store.setAgent(agent.id)}>{agent.label}</Button>)}</ScrollView>;
 }
 export function FavoriteButton({ destination, state }: { destination: Destination; state: State }) {
   const saved = state.favorites.includes(destination.id);
@@ -56,18 +56,84 @@ export function DestinationCard({ destination, state, onClick }: { destination: 
     <Text className='destination-name'>{destination.name}</Text><Text className='destination-meta'>{destination.country} · {destination.days}</Text></View></Scenic></View>
     <FavoriteButton destination={destination} state={state} /></View>;
 }
-export function Sheet({ title, footer, onClose, children }: PropsWithChildren<{ title: string; footer?: ReactNode; onClose: () => void }>) {
+/** How long a closing layer stays on screen. Matches the exit animations in motion.scss. */
+const EXIT_MS = 240;
+const Leaving = createContext(false);
+const Reveal = createContext<(id: string) => void>(() => {});
+/** Scrolls the surrounding full page to an element inside it. */
+export const useReveal = () => useContext(Reveal);
+
+/** Keeps the last layer mounted until its exit animation has played, whoever closed it. */
+export function Presence({ children }: { children?: ReactNode }) {
+  const shown = !!children;
+  const last = useRef<ReactNode>(null);
+  const [gone, setGone] = useState(true);
+  if (shown) last.current = children;
   useEffect(() => {
-    void Taro.hideTabBar({ animation: false }).catch(() => {});
-    return () => { void Taro.showTabBar({ animation: false }).catch(() => {}); };
-  }, []);
-  return <View className='sheet-backdrop' onClick={onClose}>
-    <View className='sheet' onClick={(event) => event.stopPropagation()}>
-      <View className='sheet-header'><Text className='sheet-title'>{title}</Text>
+    if (shown) { setGone(false); return; }
+    const timer = setTimeout(() => { last.current = null; setGone(true); }, EXIT_MS);
+    return () => clearTimeout(timer);
+  }, [shown]);
+  if (!shown && gone) return null;
+  return <Leaving.Provider value={!shown}>{last.current}</Leaving.Provider>;
+}
+
+const layers: { close: () => void }[] = [];
+/** The topmost layer closes on Esc in a browser; in WeChat the native tab bar makes room for it. */
+function useLayer(onClose: () => void) {
+  const leaving = useContext(Leaving);
+  const layer = useRef({ close: onClose });
+  layer.current.close = onClose;
+  useEffect(() => {
+    if (leaving) return;
+    const entry = layer.current;
+    layers.push(entry);
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.isComposing && layers.at(-1) === entry) entry.close(); };
+    if (process.env.TARO_ENV === 'h5') document.addEventListener('keydown', onKey);
+    else if (layers.length === 1) void Taro.hideTabBar({ animation: true }).catch(() => {});
+    return () => {
+      layers.splice(layers.indexOf(entry), 1);
+      if (process.env.TARO_ENV === 'h5') document.removeEventListener('keydown', onKey);
+      else if (!layers.length) void Taro.showTabBar({ animation: true }).catch(() => {});
+    };
+  }, [leaving]);
+  return leaving;
+}
+
+export function Sheet({ title, footer, onClose, children }: PropsWithChildren<{ title: string; footer?: ReactNode; onClose: () => void }>) {
+  const leaving = useLayer(onClose);
+  const [drag, setDrag] = useState<number | null>(null);
+  const start = useRef({ y: 0, time: 0 });
+  const y = (event: { touches?: { clientY: number }[] }) => event.touches?.[0]?.clientY ?? start.current.y;
+  const release = () => {
+    if (drag === null) return;
+    const speed = drag / Math.max(1, Date.now() - start.current.time);
+    // Closing starts from where the finger let go; otherwise the sheet settles back.
+    if (drag > 140 || drag > 24 && speed > .5) onClose(); else setDrag(null);
+  };
+  return <View className={`sheet-backdrop ${leaving ? 'leaving' : ''}`} onClick={onClose}>
+    <View className='sheet' style={drag === null ? {} : { transform: `translateY(${drag}px)`, transition: 'none' }} onClick={(event) => event.stopPropagation()}>
+      <View className='sheet-header' onTouchStart={(event) => { start.current = { y: y(event as never), time: Date.now() }; }}
+        onTouchMove={(event) => setDrag(Math.max(0, y(event as never) - start.current.y))} onTouchEnd={release} onTouchCancel={() => setDrag(null)}>
+        <View className='sheet-grip' /><Text className='sheet-title'>{title}</Text>
         <Button className='sheet-close' onClick={onClose} ariaLabel='关闭弹窗'><Icon name='close' /></Button></View>
       <ScrollView scrollY className='sheet-scroll' enhanced><View className='sheet-content'>{children}</View></ScrollView>
       {footer && <View className='sheet-footer'>{footer}</View>}
     </View>
+  </View>;
+}
+
+/** A task that needs the whole screen. The page below keeps its place, so going back returns to it. */
+export function FullPage({ title, onClose, children }: PropsWithChildren<{ title: string; onClose: () => void }>) {
+  const leaving = useLayer(onClose);
+  const [into, setInto] = useState('');
+  const { top, bar, side } = navMetrics();
+  const reveal = (id: string) => { setInto(''); Taro.nextTick(() => setInto(id)); };
+  return <View className={`full-page ${leaving ? 'leaving' : ''}`}>
+    <View className='full-page-bar' style={{ paddingTop: `${top}px`, paddingRight: `${side}px`, minHeight: `${top + bar}px` }}>
+      <Button className='chat-header-button' onClick={onClose} ariaLabel='返回'><Icon name='left' /></Button><Text className='full-page-title'>{title}</Text></View>
+    <ScrollView scrollY className='full-page-scroll' enhanced scrollIntoView={into} scrollWithAnimation scrollIntoViewAlignment='start'>
+      <Reveal.Provider value={reveal}><View className='page'>{children}</View></Reveal.Provider></ScrollView>
   </View>;
 }
 export function DestinationSheet({ id, state, onClose }: { id: string; state: State; onClose: () => void }) {
@@ -75,12 +141,8 @@ export function DestinationSheet({ id, state, onClose }: { id: string; state: St
   if (!d) return null;
   const plan = () => {
     if (state.busy) { store.toast('请先等待当前回复，或停止等待'); return; }
-    // Match the preference dates to the requested duration so that subsequent drafts agree.
-    const start = state.preferences.startDate;
-    const end = new Date(`${start}T00:00:00Z`);
-    end.setUTCDate(end.getUTCDate() + Number.parseInt(d.days, 10) - 1);
-    store.savePreferences({ ...state.preferences, destination: d.name, budget: d.budget, endDate: end.toISOString().slice(0, 10) });
-    store.setAgent('team'); onClose();
+    // The question already names the place and length; saved preferences stay as the traveller set them.
+    store.newConversation('team'); onClose();
     sendQuery(`帮我规划一趟去${d.name}的旅行，想要${d.days}，节奏轻松一些。`);
   };
   return <Sheet title={d.name} onClose={onClose} footer={<View className='button-row' style={{ marginTop: 0 }}>
@@ -91,8 +153,8 @@ export function DestinationSheet({ id, state, onClose }: { id: string; state: St
     <Text className='note'>{d.country} · {d.category} · {d.days} · 示例预算 ¥{d.budget.toLocaleString()}。这是灵感内容，交通、门票与开放情况需要另行查询。</Text>
   </Sheet>;
 }
-export function PreferenceSheet({ kind, state, onClose }: { kind: 'preferences' | 'trip'; state: State; onClose: () => void }) {
-  const [form, setForm] = useState({ ...state.preferences, travelers: String(state.preferences.travelers), budget: String(state.preferences.budget) });
+export function PreferenceSheet({ kind, state, destination, onSaved, onClose }: { kind: 'preferences' | 'trip'; state: State; destination?: string; onSaved?: () => void; onClose: () => void }) {
+  const [form, setForm] = useState({ ...state.preferences, ...(destination ? { destination } : {}), travelers: String(state.preferences.travelers), budget: String(state.preferences.budget) });
   const [error, setError] = useState('');
   const field = (key: 'origin' | 'destination' | 'travelers' | 'budget', label: string) => <View className='form-field'><Text className='field-label'>{label}</Text><Input className='form-input' value={form[key]} type={key === 'budget' ? 'digit' : key === 'travelers' ? 'number' : 'text'} maxlength={key === 'budget' ? 12 : 60} onInput={(event) => setForm((old) => ({ ...old, [key]: event.detail.value }))} /></View>;
   const dateField = (key: 'startDate' | 'endDate', label: string) => <View className='form-field'><Text className='field-label'>{label}</Text><Picker mode='date' value={form[key]} onChange={(event) => setForm((old) => ({ ...old, [key]: event.detail.value }))}><View className='form-input date-value'>{form[key]}<Icon name='down' /></View></Picker></View>;
@@ -100,7 +162,7 @@ export function PreferenceSheet({ kind, state, onClose }: { kind: 'preferences' 
     try {
       const value: Preferences = { ...form, travelers: Number(form.travelers), budget: Number(form.budget) };
       if (kind === 'trip') store.createTrip(value); else store.savePreferences(value);
-      onClose(); if (kind === 'trip') goTab('trips');
+      onClose(); if (onSaved) onSaved(); else if (kind === 'trip') goTab('trips');
     } catch (err) { setError((err as Error).message); }
   };
   return <Sheet title={kind === 'trip' ? '新建行程' : '旅行偏好'} onClose={onClose} footer={<>

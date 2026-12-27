@@ -12,8 +12,8 @@ import { chatClient, store } from './stores/travel';
 
 const modes = [{ id: 'walking', label: '步行' }, { id: 'driving', label: '驾车' }, { id: 'transit', label: '公交' }];
 
-export function ItineraryMap({ state, kind, id, days, destination, onClose, sample = false }: {
-  state: State; kind: 'trip' | 'message'; id: string; days: Activity[][]; destination: string; onClose(): void; sample?: boolean;
+export function ItineraryMap({ state, kind, id, days, destination, sample = false }: {
+  state: State; kind: 'trip' | 'message'; id: string; days: Activity[][]; destination: string; sample?: boolean;
 }) {
   const [day, setDay] = useState(0);
   const [city, setCity] = useState(destination);
@@ -139,8 +139,7 @@ export function ItineraryMap({ state, kind, id, days, destination, onClose, samp
   const polyline = (selectionDay === dayKey ? legs : []).filter((leg) => !leg.failure && leg.points).map((leg) => ({ points: leg.points!, color: '#2f6bff', width: 5, arrowLine: true }));
   const open = (place: MapPlace) => { void openPlace(place).catch(() => setError('暂时无法打开位置，请检查微信权限或稍后重试')); };
 
-  return <View className='page'>
-    <View className='map-bar'><Button className='map-back' onClick={onClose} ariaLabel='返回行程'>‹</Button><Text className='map-title'>行程地图</Text></View>
+  return <View className='itinerary-map'>
     <ScrollView scrollX className='day-tabs'>{days.map((_, index) => <View key={index} className={`day-tab ${day === index ? 'active' : ''}`} onClick={() => setDay(index)}><Text>第 {index + 1} 天</Text></View>)}</ScrollView>
     <View className='map-frame'>
       {center ? <TravelMap className='place-map' latitude={center.latitude} longitude={center.longitude} markers={markers} polyline={polyline}

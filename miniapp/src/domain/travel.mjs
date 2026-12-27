@@ -147,7 +147,21 @@ export function createTravelStore(storage, options = {}) {
     if (save && state.hydrated) persist();
     else emit();
   };
-  const toast = (message) => { clearTimeout(toastTimer); update({ toast: message }); toastTimer = setTimeout(() => update({ toast: '' }), 3000); toastTimer.unref?.(); };
+  // The visible life of a toast is drawn in CSS, so both durations must match motion.scss.
+  const toast = (message, action = null) => {
+    clearTimeout(toastTimer); update({ toast: message, toastAction: message ? action : null });
+    toastTimer = setTimeout(() => update({ toast: '', toastAction: null }), action ? 5000 : 3000); toastTimer.unref?.();
+  };
+  /** Removes something at once and offers to put it back, instead of asking first. */
+  const undoable = (message, patch) => {
+    const before = Object.fromEntries(Object.keys(patch).map((key) => [key, state[key]]));
+    update(patch, true);
+    toast(message, { label: '撤销', run() {
+      // A later edit to the same list would be lost, so it wins over the undo.
+      if (Object.keys(patch).some((key) => state[key] !== patch[key])) { toast('之后又有改动，无法撤销'); return; }
+      update(before, true); toast('已恢复');
+    } });
+  };
   const stop = () => { pending?.controller.abort(); pending = null; };
   const validProgress = (steps, interrupted = false) => Array.isArray(steps) ? steps.filter((step) => step && typeof step.key === 'string' && typeof step.label === 'string' && ['running', 'complete', 'interrupted'].includes(step.state)).slice(-24).map((step) => ({ key: step.key.slice(0, 128), label: step.label.slice(0, 120), kind: step.kind === 'tool' ? 'tool' : 'task', state: interrupted && step.state === 'running' ? 'interrupted' : step.state })) : [];
   const validMessages = (messages) => Array.isArray(messages) ? messages.filter((message) => message && typeof message.id === 'string' && ['user', 'assistant'].includes(message.role) && typeof message.content === 'string' && ['demo', 'live'].includes(message.mode) && AGENTS.some((agent) => agent.id === message.agent)).map((message) => ({ ...message, status: message.status === 'streaming' ? 'interrupted' : message.status, progress: validProgress(message.progress, true), itinerary: readItinerary(message.itinerary), ...(Array.isArray(message.sources) ? { sources: readSources(message.sources) } : {}) })) : [];
@@ -175,13 +189,14 @@ export function createTravelStore(storage, options = {}) {
     const confirmed = cleanSavedPlace(place, place.city);
     const activities = trip.days[day];
     if (activities.some((item) => samePlace(item.place, confirmed))) {
-      update({ focusTripId: tripId, activeDay: day }); toast('当天已有这个地点'); return;
+      update({ focusTripId: tripId, activeDay: day }); toast('当天已有这个地点'); return false;
     }
     if (activities.length >= MAX_ACTIVITIES_PER_DAY) throw new Error(`当天最多保存${MAX_ACTIVITIES_PER_DAY}项安排`);
     const days = trip.days.slice();
     days[day] = [...activities, { title: confirmed.name, time: '时间待定', detail: confirmed.address, icon: 'compass-outline', place: confirmed }];
     update({ trips: state.trips.map((item) => item.id === tripId ? { ...item, days } : item), focusTripId: tripId, activeDay: day }, true);
     toast('已加入行程');
+    return true;
   };
 
   return {
@@ -260,16 +275,16 @@ export function createTravelStore(storage, options = {}) {
       const clean = cleanSavedPlace(place, city);
       const previous = state.savedPlaces.find((item) => samePlace(item, clean));
       if (previous) {
-        update({ savedPlaces: state.savedPlaces.filter((item) => item.id !== previous.id) }, true); toast('已取消地点收藏');
+        undoable('已取消地点收藏', { savedPlaces: state.savedPlaces.filter((item) => item.id !== previous.id) });
       } else {
         if (state.savedPlaces.length >= 200) throw new Error('最多收藏200个地点，请先整理收藏');
         update({ savedPlaces: [{ ...clean, id: uid(), savedAt: Date.now() }, ...state.savedPlaces] }, true); toast('地点已收藏');
       }
     },
-    removeSavedPlace(id) { update({ savedPlaces: state.savedPlaces.filter((item) => item.id !== id) }, true); toast('已移除收藏地点'); },
+    removeSavedPlace(id) { undoable('已移除收藏地点', { savedPlaces: state.savedPlaces.filter((item) => item.id !== id) }); },
     addPlaceToTrip,
     addSavedPlaceToTrip(placeId, tripId, day) {
-      addPlaceToTrip(state.savedPlaces.find((item) => item.id === placeId), tripId, day);
+      return addPlaceToTrip(state.savedPlaces.find((item) => item.id === placeId), tripId, day);
     },
     saveTripDetails(tripId, value) {
       const trip = state.trips.find((item) => item.id === tripId);
@@ -388,7 +403,7 @@ export function createTravelStore(storage, options = {}) {
         if (pending === request) { pending = null; update({ busy: false, connectionStatus: '' }); }
       }
     },
-    cancelMessage() { stop(); update({ busy: false, connectionStatus: '', error: '', messages: state.messages.map((message) => message.status === 'streaming' ? { ...message, status: 'interrupted', progress: validProgress(message.progress, true) } : message), progress: state.progress.map((step) => step.state === 'running' ? { ...step, state: 'interrupted' } : step) }, true); toast('已停止回复'); },
+    cancelMessage(quiet = false) { stop(); update({ busy: false, connectionStatus: '', error: '', messages: state.messages.map((message) => message.status === 'streaming' ? { ...message, status: 'interrupted', progress: validProgress(message.progress, true) } : message), progress: state.progress.map((step) => step.state === 'running' ? { ...step, state: 'interrupted' } : step) }, true); if (!quiet) toast('已停止回复'); },
     newConversation(agent = state.agent) {
       if (state.busy) { toast('请先停止等待，再开启新对话'); return; }
       if (!AGENTS.some((item) => item.id === agent)) return;
@@ -398,11 +413,10 @@ export function createTravelStore(storage, options = {}) {
       const history = archive();
       const chatHistory = target?.mode === 'demo' ? [...history.filter((item) => item.id !== target.id), target].slice(-10) : history;
       update({ agent, chatHistory, messages: state.messages.filter((message) => message.agent !== agent), threads, activeChats, error: '', progress: [], lastQuery: '', lastRequestId: '' }, true);
-      toast('已开启新对话，历史记录仍可查看');
     },
-    getChatHistory() {
-      const current = currentChat();
-      return [...state.chatHistory.filter((item) => item.agent === state.agent && item.id !== current?.id), ...(current ? [current] : [])].sort((a, b) => b.updated - a.updated);
+    getChatHistory(all = false) {
+      const open = (all ? AGENTS.map((agent) => currentChat(agent.id)) : [currentChat()]).filter(Boolean);
+      return [...state.chatHistory.filter((item) => (all || item.agent === state.agent) && !open.some((current) => current.id === item.id)), ...open].sort((a, b) => b.updated - a.updated);
     },
     restoreConversation(value) {
       if (state.busy) { toast('请先停止等待，再切换对话'); return; }
@@ -435,7 +449,7 @@ export function createTravelStore(storage, options = {}) {
       const match = DESTINATIONS.find((item) => item.name === name);
       const trip = { id: uid(), destinationId: match?.id || null, destination: name,
         title: `${name} · ${parsed.days.length}天`, startDate: '', endDate: '', travelers: 0, budget: 0,
-        sample: message.mode === 'demo', source: 'assistant', ...parsed, destination: name, ...(Array.isArray(message.sources) ? { sources: readSources(message.sources) } : {}), completed: [] };
+        sample: message.mode === 'demo', source: 'assistant', ...(message.id ? { messageId: message.id } : {}), ...parsed, destination: name, ...(Array.isArray(message.sources) ? { sources: readSources(message.sources) } : {}), completed: [] };
       update({ trips: [trip, ...state.trips], activeDay: 0, focusTripId: trip.id }, true);
       toast('已保存为行程草稿，请核对并完善');
       return trip.id;
@@ -463,6 +477,7 @@ export function createTravelStore(storage, options = {}) {
       const completed = remapDayCompletion(trip.completed, day, (i) => i === index ? target : i === target ? index : i);
       update({ trips: state.trips.map((item) => item.id === tripId ? { ...item, days, completed } : item) }, true);
     },
+    focusTrip(id) { update({ focusTripId: id, activeDay: 0 }); },
     clearTripFocus() { update({ focusTripId: '' }); },
     editActivity(tripId, day, index, value, targetDay = day) {
       const trip = state.trips.find((item) => item.id === tripId);
@@ -502,8 +517,7 @@ export function createTravelStore(storage, options = {}) {
       if (!trip || !Number.isInteger(day) || !Number.isInteger(index) || !trip.days[day] || !trip.days[day][index]) return;
       const days = trip.days.map((items) => items.slice()); days[day].splice(index, 1);
       const completed = remapDayCompletion(trip.completed, day, (i) => i === index ? null : i > index ? i - 1 : i);
-      update({ trips: state.trips.map((item) => item.id === tripId ? { ...item, days, completed } : item) }, true);
-      toast('已删除该安排');
+      undoable('已删除该安排', { trips: state.trips.map((item) => item.id === tripId ? { ...item, days, completed } : item) });
     },
     setActivityLocked(tripId, day, index, locked) {
       const trip = state.trips.find((item) => item.id === tripId);
@@ -541,7 +555,7 @@ export function createTravelStore(storage, options = {}) {
     toggleActivity(tripId, key) {
       update({ trips: state.trips.map((trip) => trip.id === tripId ? { ...trip, completed: trip.completed.includes(key) ? trip.completed.filter((item) => item !== key) : [...trip.completed, key] } : trip) }, true);
     },
-    removeTrip(id) { update({ trips: state.trips.filter((trip) => trip.id !== id), activeDay: 0 }, true); toast('行程已删除'); },
+    removeTrip(id) { undoable('行程已删除', { trips: state.trips.filter((trip) => trip.id !== id), activeDay: 0 }); },
     retrySave() {
       if (!state.hydrated || state.saving || !state.saveError) return writeQueue;
       return persist();

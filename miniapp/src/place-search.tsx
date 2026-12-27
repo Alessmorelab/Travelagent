@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import Taro from '@tarojs/taro';
 import { Button, Input, Text, View } from '@tarojs/components';
 import { TravelMap } from './travel-map';
 import type { State, Trip } from './domain/travel.mjs';
 import type { MapPlace } from './domain/map-data.mjs';
 import { AddPlaceSheet } from './add-place-sheet';
+import { Presence, useReveal } from './components';
 import type { MapSearchResult } from './services/chat-client.mjs';
 import { createMiniController } from './services/wechat.mjs';
 import { chatClient, store } from './stores/travel';
@@ -13,9 +13,8 @@ import { SavedPlaceButton } from './saved-place-button';
 type SearchPage = MapSearchResult & { city: string; query: string };
 const numberLabel = (index: number) => String(index + 1);
 
-export function PlaceSearch({ state, trip, onClose, onOpenTrip }: {
-  state: State; trip?: Trip; onClose(): void; onOpenTrip(tripId: string): void;
-}) {
+export function PlaceSearch({ state, trip, onOpenTrip }: { state: State; trip?: Trip; onOpenTrip(tripId: string): void }) {
+  const reveal = useReveal();
   const [city, setCity] = useState(trip?.destination || '');
   const [adding, setAdding] = useState<MapPlace | null>(null);
   const [query, setQuery] = useState('');
@@ -30,9 +29,9 @@ export function PlaceSearch({ state, trip, onClose, onOpenTrip }: {
 
   const live = state.connection.mode === 'live';
   const canSearch = live && !!city.trim() && !!query.trim() && !loading;
-  const search = async () => {
-    if (!canSearch || pending.current) return;
-    const searchCity = city.trim(), searchTerm = query.trim();
+  const search = async (term = query) => {
+    const searchCity = city.trim(), searchTerm = term.trim();
+    if (!live || !searchCity || !searchTerm || pending.current) return;
     const controller = createMiniController();
     pending.current = controller;
     setLoading(true); setError(''); setPage(null); setSelected(null); setView('list'); setMapError(false);
@@ -59,11 +58,10 @@ export function PlaceSearch({ state, trip, onClose, onOpenTrip }: {
   }));
   const showMap = (index: number) => {
     setSelected(index); setView('map'); setMapError(false);
-    Taro.nextTick(() => { void Taro.pageScrollTo({ selector: '#place-results', duration: 160 }).catch(() => {}); });
+    reveal('place-results');
   };
 
-  return <View className='page'>
-    <View className='map-bar'><Button className='map-back' onClick={onClose} ariaLabel='返回行程'>‹</Button><Text className='map-title'>找地点</Text></View>
+  return <View className='place-finder'>
     <View className='card lookup-form'>
       <View className='form-field'><Text className='field-label'>所在城市</Text><Input className='form-input' ariaLabel='所在城市' value={city} maxlength={50} placeholder='例如杭州' onInput={(event) => setCity(event.detail.value)} /></View>
       <View className='form-field'><Text className='field-label'>地点关键词</Text><Input className='form-input' ariaLabel='地点关键词' value={query} maxlength={45} confirmType='search' placeholder='景点、街区或车站' onInput={(event) => setQuery(event.detail.value)} onConfirm={() => void search()} /></View>
@@ -71,8 +69,8 @@ export function PlaceSearch({ state, trip, onClose, onOpenTrip }: {
     </View>
     {!live && <Text className='note'>请在「我的 → 旅行服务」切换到真实服务后查询地点。</Text>}
     {error && <Text className='form-error'>{error}</Text>}
-    {live && !page && !loading && !error && <View><Text className='field-label'>试试这些关键词</Text>
-      <View className='lookup-words'>{['博物馆', '公园', '火车站'].map((term) => <Button key={term} onClick={() => setQuery(term)}>{term}</Button>)}</View></View>}
+    {live && !page && !loading && !error && <View><Text className='field-label'>常找的地方</Text>
+      <View className='lookup-words'>{['博物馆', '公园', '火车站'].map((term) => <Button key={term} onClick={() => { setQuery(term); if (city.trim()) void search(term); }}>{term}</Button>)}</View></View>}
     {page && <View id='place-results'>
       <View className='section-title'><Text>{page.city} · {page.query}</Text><Text className='muted'>{places.length} 处</Text></View>
       {places.length ? <>
@@ -96,7 +94,7 @@ export function PlaceSearch({ state, trip, onClose, onOpenTrip }: {
       </> : <View className='empty'><Text className='empty-title'>没有找到匹配地点</Text><Text className='empty-description'>核对城市，或试试更短的名称。</Text></View>}
       <Text className='lookup-source'>来源：{page.source} · 查询时间：{page.retrieved_at}</Text>
     </View>}
-    {adding && <AddPlaceSheet place={adding} preferredTrip={trip} state={state} onClose={() => setAdding(null)} onNoTrip={onClose}
-      onChoose={(tripId, day) => { store.addPlaceToTrip(adding, tripId, day); onOpenTrip(tripId); }} />}
+    <Presence>{adding && <AddPlaceSheet place={adding} preferredTrip={trip} state={state} onClose={() => setAdding(null)} onOpenTrip={onOpenTrip}
+      onChoose={(tripId, day) => store.addPlaceToTrip(adding, tripId, day)} />}</Presence>
   </View>;
 }

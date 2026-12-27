@@ -4,7 +4,8 @@ import { Text, View, Button, Input } from '@tarojs/components';
 import { DESTINATIONS } from '../../domain/travel.mjs';
 import { AddPlaceSheet } from '../../add-place-sheet';
 import type { SavedPlace } from '../../domain/saved-places.mjs';
-import { DestinationCard, DestinationSheet, Empty, Filters, PageHeading, Toast } from '../../components';
+import { DestinationCard, DestinationSheet, Empty, Filters, FullPage, PageHeading, Presence, Toast } from '../../components';
+import { PlaceSearch } from '../../place-search';
 import { Icon } from '../../icon';
 import { goTab, store, useTravelState } from '../../stores/travel';
 
@@ -15,6 +16,9 @@ export default function FavoritesPage() {
   const [detail, setDetail] = useState('');
   const [browsing, setBrowsing] = useState(false);
   const [adding, setAdding] = useState('');
+  const [searching, setSearching] = useState(false);
+  // Adding a place already points the trips page at that trip and day.
+  const openTrip = () => { setSearching(false); goTab('trips'); };
   const keyword = query.trim().toLowerCase();
   const saved = state.savedPlaces.filter((place) => !keyword || `${place.name} ${place.address} ${place.city}`.toLowerCase().includes(keyword));
   const list = DESTINATIONS.filter((item) => (browsing || state.favorites.includes(item.id)) && (state.filter === '全部' || item.category === state.filter));
@@ -33,16 +37,17 @@ export default function FavoritesPage() {
         <View className='place-actions'><Button className='place-add' onClick={() => setAdding(place.id)}>加入行程</Button><Button className='text-button' onClick={() => open(place)}><Icon name='pin' />打开位置</Button><Button className='text-button danger' onClick={() => store.removeSavedPlace(place.id)}>移除</Button></View>
       </View>)}
       {!saved.length && (state.savedPlaces.length ? <View className='empty'><Text className='empty-title'>没有符合条件的地点</Text><Button className='text-button' onClick={() => setQuery('')}>清除筛选</Button></View>
-        : <Empty icon='pin' title='还没有收藏地点' description='在行程页点「找地点」，查到后就能收藏到这里。' action='去找地点' onClick={() => goTab('trips')} />)}
-      {!!saved.length && <Text className='note'>收藏保存在这台设备上。开放时间请在出行前重新确认。</Text>}
+        : <Empty icon='pin' title='还没有收藏地点' description='搜到想去的地方，点收藏就会留在这里。' action='找地点' onClick={() => setSearching(true)} />)}
+      {!!saved.length && <Button className='text-button' onClick={() => setSearching(true)}><Icon name='search' />再找一些地点</Button>}
     </> : <>
       <View className='page-heading'><Text className='muted'>{browsing ? '全部目的地' : '我收藏的目的地'}</Text><Button className='text-button' onClick={() => { if (browsing) setBrowsing(false); else discover(); }}>{browsing ? '只看收藏' : '浏览全部'}</Button></View>
       <Filters state={state} />
       {list.length ? <View className='destination-grid'>{list.map((d) => <DestinationCard key={d.id} destination={d} state={state} onClick={() => setDetail(d.id)} />)}</View> : <Empty icon='compass' title='这个分类还没有收藏' description='浏览全部目的地，点心形就能收藏。' action='浏览全部' onClick={discover} />}
     </>}
-    {selected && <AddPlaceSheet key={selected.id} place={selected} state={state} onClose={() => setAdding('')}
-      onChoose={(tripId, day) => { store.addSavedPlaceToTrip(selected.id, tripId, day); setAdding(''); goTab('trips'); }}
-      onNoTrip={() => { setAdding(''); goTab('trips'); }} />}
-    {detail && <DestinationSheet id={detail} state={state} onClose={() => setDetail('')} />}
+    <Presence>{searching && <FullPage title='找地点' onClose={() => setSearching(false)}>
+      <PlaceSearch key={`${state.connection.mode}:${state.connection.apiUrl}`} state={state} trip={state.trips.find((item) => !item.sample)} onOpenTrip={openTrip} /></FullPage>}</Presence>
+    <Presence>{selected && <AddPlaceSheet key={selected.id} place={selected} state={state} onClose={() => setAdding('')} onOpenTrip={openTrip}
+      onChoose={(tripId, day) => store.addSavedPlaceToTrip(selected.id, tripId, day)} />}</Presence>
+    <Presence>{detail && <DestinationSheet id={detail} state={state} onClose={() => setDetail('')} />}</Presence>
   </View>;
 }

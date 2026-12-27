@@ -1,6 +1,6 @@
 // Real glass bends what lies behind its rim. Chromium can do that with an SVG
 // displacement map; other browsers keep the blur, tint and highlights from CSS.
-const TARGETS = '.taro-tabbar__tabbar .weui-tabbar, .planner, .composer, .sheet, .trip-body, .ask-card, .glass-button, .over-photo .chat-header-button';
+const TARGETS = '.taro-tabbar__tabbar .weui-tabbar, .planner, .composer, .sheet, .trip-body, .jump-latest, .glass-button, .over-photo .chat-header-button';
 const RIM = 22, STRENGTH = 46;
 
 function lens(width: number, height: number, radius: number) {

@@ -1,6 +1,7 @@
 import type { IProjectConfig } from '@tarojs/taro/types/compile';
 import { URL } from 'node:url';
 import { isIP } from 'node:net';
+import { join } from 'node:path';
 
 function buildApiUrl(value: string | undefined): string | null {
   if (value === undefined) return null;
@@ -34,6 +35,10 @@ const config: IProjectConfig = {
   cache: { enable: false },
   h5: {
     publicPath: '/', router: { mode: 'hash' },
+    webpackChain(chain) {
+      chain.module.rule('plain-taro-button').test(/@tarojs[\\/]components[\\/].*(?:button|taro-components)[^\\/]*\.(?:js|css)$/)
+        .enforce('pre').use('plain').loader(join(__dirname, 'plain-taro-button.cjs'));
+    },
     output: { filename: 'js/[name].[contenthash:8].js', chunkFilename: 'js/[name].[contenthash:8].js' },
     miniCssExtractPluginOption: { filename: 'css/[name].[contenthash:8].css', chunkFilename: 'css/[name].[contenthash:8].css' },
     postcss: { pxtransform: { enable: true, config: { baseFontSize: 20, minRootSize: 16, maxRootSize: 22 } } }

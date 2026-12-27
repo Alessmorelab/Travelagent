@@ -1,0 +1,103 @@
+// 动效规则：
+// 1. 从哪里来就回哪里去：弹层从底部升起、向底部收回；整页从右侧推入、向右退出。
+// 2. 进场用减速曲线，离场更快；点按反馈最快。不做没有含义的循环动画。
+// 3. 只动 transform 和 opacity。带玻璃的元素只动自己，不淡化它的父级，否则玻璃会闪。
+// 4. 进场动画结束后不保留 transform，否则里面的固定定位弹层会错位。
+$ease-out: cubic-bezier(.23, 1, .32, 1);
+$ease-sheet: cubic-bezier(.32, .72, 0, 1);
+$press: .14s;
+$quick: .22s;
+$enter: .42s;
+$exit: .22s; // 与 components.tsx 的 EXIT_MS 对应
+
+@keyframes rise { from { opacity: 0; transform: translateY(28px); } }
+@keyframes settle { from { opacity: 0; transform: translateY(12px); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes pop { 0% { transform: scale(.6); } 55% { transform: scale(1.14); } }
+@keyframes breathe { 50% { opacity: .35; transform: scale(.8); } }
+@keyframes shimmer { from { background-position: 180% 0; } to { background-position: -80% 0; } }
+@keyframes shade-in { from { background-color: rgba(15, 20, 30, 0); } }
+@keyframes shade-out { to { background-color: rgba(15, 20, 30, 0); } }
+@keyframes sheet-in { from { transform: translateY(100%); } }
+@keyframes sheet-out { to { transform: translateY(100%); } }
+@keyframes push-in { from { opacity: .4; transform: translateX(100%); } }
+@keyframes push-out { to { opacity: .4; transform: translateX(100%); } }
+@keyframes ask-in { from { opacity: 0; transform: translateY(90px) scale(.94); } }
+@keyframes day-forward { from { opacity: 0; transform: translateX(56px); } }
+@keyframes day-backward { from { opacity: 0; transform: translateX(-56px); } }
+@keyframes swap-from-above { from { transform: translateY(-100%); } }
+@keyframes swap-from-below { from { transform: translateY(100%); } }
+@keyframes toast-life {
+  0% { opacity: 0; transform: translate(-50%, 28px) scale(.96); animation-timing-function: $ease-out; }
+  9%, 92% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, 10px) scale(.98); }
+}
+
+// 点按：所有按钮同一种手感。
+button { transition: transform $press $ease-out, opacity $quick, background-color $quick, color $quick; }
+.button-hover { transform: scale(.96); }
+.settings-row, .history-copy, .stop-copy, .destination-card .scenic, .day-tab, .filter { transition: transform $press $ease-out, background-color $quick, color $quick; }
+
+// 首页：照片先到，文字和控件依次落位。
+.home-stage .hero-name { animation: rise .6s $ease-out .05s backwards; }
+.home-stage .hero-line { animation: rise .6s $ease-out .12s backwards; }
+.home-stage .planner { animation: rise .6s $ease-out .16s backwards; }
+.quick-asks { animation: rise .6s $ease-out .22s backwards; }
+.hero-copy { transition: opacity $quick; }
+// 换城市时照片交叉淡入，同时缓缓落定。
+.hero-layer { transform: scale(1.07); transition: opacity .7s ease, transform 1.6s $ease-out; }
+.hero-layer.active { transform: none; }
+// 往下看灵感时，问题标签让出位置；回到顶部再出现。
+.quick-wrap { transition: opacity $quick, transform .28s $ease-out; }
+.quick-wrap.tucked { opacity: 0; transform: translateY(24px); pointer-events: none; }
+.hero-dots button > view { transition: width .32s $ease-out, background-color .32s; }
+
+// 对话：问题从输入栏飞上去，回答在它下面一段段出现。
+.turn.fresh .message.user { transform-origin: 100% 100%; animation: ask-in $enter $ease-out backwards; }
+.turn.fresh .reply-progress { animation: settle $enter $ease-out .16s backwards; }
+.assistant-answer.streaming .answer-block { animation: settle $enter $ease-out backwards; }
+.turn.fresh .reply-itinerary, .turn.fresh .message-actions, .turn.fresh .followups { animation: rise $enter $ease-out backwards; }
+.turn.fresh .message-actions { animation-delay: .06s; }
+.turn.fresh .followups { animation-delay: .12s; }
+.thinking-dot { animation: breathe 1.1s ease-in-out infinite; }
+.thinking-dot.done { animation: none; }
+.shimmer { background: linear-gradient(100deg, #666e7a 40%, #b9c0ca 50%, #666e7a 60%) 0 0 / 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 1.8s linear infinite; }
+.progress-steps { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .32s $ease-out, opacity $quick; }
+.progress-steps.open { grid-template-rows: 1fr; opacity: 1; }
+.progress-steps > view { overflow: hidden; min-height: 0; }
+.task-step { animation: settle .32s $ease-out backwards; }
+.task-dot .icon { animation: pop .32s $ease-out; }
+.turn-arrow { transition: transform .28s $ease-out; }
+.turn-arrow.open { transform: rotate(180deg); }
+.jump-latest { opacity: 0; transform: translateY(16px) scale(.86); pointer-events: none; transition: opacity $quick, transform .28s $ease-out; }
+.jump-latest.shown { opacity: 1; transform: none; pointer-events: auto; }
+.composer-send .icon { animation: pop $quick $ease-out; }
+
+// 弹层与整页。
+.sheet-backdrop { animation: shade-in .3s ease-out; }
+.sheet { transition: transform .34s $ease-sheet; animation: sheet-in $enter $ease-sheet; }
+.sheet-backdrop.leaving { pointer-events: none; animation: shade-out $exit ease-in forwards; }
+.leaving > .sheet { animation: sheet-out $exit cubic-bezier(.4, 0, 1, 1) forwards; }
+.full-page { animation: push-in $enter $ease-sheet; }
+.full-page.leaving { pointer-events: none; animation: push-out $exit cubic-bezier(.4, 0, 1, 1) forwards; }
+.toast { animation: toast-life 3s linear forwards; }
+.toast.has-action { animation-duration: 5s; }
+
+// 行程与收藏。
+.day-stops.forward { animation: day-forward .34s $ease-out; }
+.day-stops.backward { animation: day-backward .34s $ease-out; }
+.stop.from-above { animation: swap-from-above .3s $ease-out; }
+.stop.from-below { z-index: 2; animation: swap-from-below .3s $ease-out; }
+.stop.done .stop-node .icon, .favorite-button.saved .icon, .saved .icon { animation: pop .36s $ease-out; }
+.stop-title { transition: color $quick; }
+.trip-progress > view { transition: width .5s $ease-out; }
+.stop-move { animation: fade $quick; }
+.empty, .place-card, .history-group { animation: settle .34s $ease-out backwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  // 保留淡入淡出，去掉位移。提示条仍要按时消失。
+  .home-stage .hero-name, .home-stage .hero-line, .home-stage .planner, .quick-asks, .turn.fresh .message.user, .turn.fresh .reply-progress, .answer-block,
+  .turn.fresh .reply-itinerary, .turn.fresh .message-actions, .turn.fresh .followups, .task-step, .sheet, .full-page, .day-stops, .stop, .empty, .place-card, .history-group { animation-name: fade; }
+  .thinking-dot, .shimmer { animation: none; }
+  .shimmer { background: none; color: inherit; }
+}

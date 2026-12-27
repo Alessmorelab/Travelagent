@@ -87,8 +87,8 @@ export function createChatClient({ fetch, storage, connectSocket, reconnectDelay
       }
       return data.legs;
     },
-    async list(apiUrl, agent) {
-      const data = await request(apiUrl, `/conversations?agent=${agent}`);
+    async list(apiUrl, agent = '') {
+      const data = await request(apiUrl, `/conversations${agent ? `?agent=${agent}` : ''}`);
       if (!Array.isArray(data.conversations) || data.conversations.some((item) => !item || typeof item.id !== 'string' || typeof item.title !== 'string')) throw new Error('服务返回的历史记录格式异常，请检查后端版本');
       return data.conversations;
     },

@@ -13,7 +13,7 @@ export function createChatClient(options: { fetch: TravelFetch; storage: { getIt
   resolvePlaces(apiUrl: string, city: string, queries: string[], signal?: TravelSignal): Promise<MapResolution[]>;
   routeDay(apiUrl: string, stops: MapPlace[], mode: string, segments?: number[], signal?: TravelSignal): Promise<RouteLeg[]>;
   stream: StreamTransport;
-  list(apiUrl: string, agent: Agent): Promise<RemoteConversation[]>;
+  list(apiUrl: string, agent?: Agent): Promise<RemoteConversation[]>;
   get(apiUrl: string, id: string): Promise<RemoteConversation & { messages: Message[] }>;
   delete(apiUrl: string, id: string): Promise<unknown>;
 };

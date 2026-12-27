@@ -26,7 +26,8 @@ export function plainMarkdown(text) {
     .filter(Boolean).join('\n');
 }
 
-export function formatAssistantMessage(content) {
+/** One entry per paragraph, list or table, so a streaming reply can grow without redrawing what is already read. */
+export function assistantBlocks(content) {
   const lines = String(content).replace(/\r\n?/g, '\n').split('\n');
   const blocks = [];
   let paragraph = [], list = [], listTag = '', listStart = 1, code = null;
@@ -79,5 +80,7 @@ export function formatAssistantMessage(content) {
     else { flushList(); paragraph.push(line); }
   }
   flushParagraph(); flushList(); if (code !== null) flushCode();
-  return blocks.join('');
+  return blocks;
 }
+
+export const formatAssistantMessage = (content) => assistantBlocks(content).join('');
