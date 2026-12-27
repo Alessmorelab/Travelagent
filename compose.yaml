@@ -1,12 +1,46 @@
+# 启动：docker compose up -d --build，然后打开 http://localhost:8088
+# 编译小程序：docker compose run --rm miniapp-build
 services:
+  api:
+    build:
+      context: .
+      target: runtime
+    image: roam-api
+    env_file: .env
+    environment:
+      # 容器内固定使用下面的 postgres；程序会自行转义密码里的特殊字符。
+      DATABASE_URL: ""
+      POSTGRES_HOST: postgres
+      POSTGRES_USER: ${POSTGRES_USER:-roam}
+      POSTGRES_DB: ${POSTGRES_DB:-roam}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请先在 .env 中设置 POSTGRES_PASSWORD}
+    ports:
+      # 默认只允许本机访问。手机局域网调试时在 .env 设置 ROAM_BIND=0.0.0.0。
+      - "${ROAM_BIND:-127.0.0.1}:${ROAM_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    init: true
+
+  web:
+    build: ./miniapp
+    image: roam-web
+    ports:
+      - "${ROAM_BIND:-127.0.0.1}:${ROAM_WEB_PORT:-8088}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
   postgres:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-roam}
       POSTGRES_DB: ${POSTGRES_DB:-roam}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env before starting PostgreSQL}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请先在 .env 中设置 POSTGRES_PASSWORD}
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -14,6 +48,20 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    restart: unless-stopped
+
+  miniapp-build:
+    image: node:24-alpine
+    profiles: [tools]
+    working_dir: /work/miniapp
+    environment:
+      ROAM_API_URL:
+    volumes:
+      - .:/work
+      # Linux 与 macOS 的依赖不能混用，容器使用自己的一份。
+      - miniapp_modules:/work/miniapp/node_modules
+    command: sh -c "npm ci --no-audit --no-fund && npm run build:weapp && npm run check:dist"
 
 volumes:
   postgres_data:
+  miniapp_modules:

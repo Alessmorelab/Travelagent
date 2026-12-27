@@ -1,0 +1,26 @@
+# 后端全部测试，含真实 PostgreSQL：
+# docker compose -f compose.test.yaml run --rm --build tests; docker compose -f compose.test.yaml down
+name: roam-test
+services:
+  tests:
+    build:
+      context: .
+      target: test
+    environment:
+      TEST_DATABASE_URL: postgresql+psycopg://roam:disposable@postgres:5432/roam
+    depends_on:
+      postgres:
+        condition: service_healthy
+  postgres:
+    # 一次性数据库：数据只在内存里，不开放端口，和正式数据无关。
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: roam
+      POSTGRES_DB: roam
+      POSTGRES_PASSWORD: disposable
+    tmpfs: /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U roam -d roam"]
+      interval: 1s
+      timeout: 3s
+      retries: 30

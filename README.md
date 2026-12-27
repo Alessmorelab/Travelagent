@@ -1,8 +1,8 @@
-# 远行 Roam · 微信旅行助手
+# 远行 Roam · AI 旅行助手
 
-面向微信小程序的旅行助手，支持流式聊天、工具进度、历史会话，以及本地收藏、旅行偏好和行程草稿。系统架构参考 [Jevon-Zhong/agent-trip-planner](https://github.com/Jevon-Zhong/agent-trip-planner)。
+微信小程序和网页共用一套代码的旅行助手，支持流式聊天、工具进度、历史会话，以及本地收藏、旅行偏好和行程草稿。系统架构参考 [Jevon-Zhong/agent-trip-planner](https://github.com/Jevon-Zhong/agent-trip-planner)。
 
-当前主入口为 `miniapp/`，后端为 `backend/`。Expo 移动端及独立移动端预览已删除。已有 Taro + React 页面继续使用，后端采用 FastAPI、WebSocket、LangGraph、SQLAlchemy 和 PostgreSQL，本地开发兼容 SQLite。
+当前主入口为 `miniapp/`（小程序与网页），后端为 `backend/`。Expo 移动端及独立移动端预览已删除。已有 Taro + React 页面继续使用，后端采用 FastAPI、WebSocket、LangGraph、SQLAlchemy 和 PostgreSQL，本地开发兼容 SQLite。
 
 本项目在 [aymen-000/travel_agent](https://github.com/aymen-000/travel_agent) 的基础上开发，微信小程序架构与对话交互参考 [Jevon-Zhong/agent-trip-planner](https://github.com/Jevon-Zhong/agent-trip-planner)。
 
@@ -22,6 +22,28 @@
 | `src/tools` | 原项目旅行查询工具，按需复用 |
 
 分层和参考项目差异见 [架构说明](docs/architecture.md)，微信导入及真机操作见 [小程序说明](miniapp/README.md)。
+
+## 用 Docker 启动（推荐）
+
+安装并启动 Docker，把 `.env.chat.example` 复制为 `.env`，填好模型与百度地图配置，再设置一个数据库密码：
+
+```sh
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" >> .env
+docker compose up -d --build
+```
+
+打开 <http://localhost:8088> 使用网页版。`web` 提供页面并转发接口，`api` 是后端（<http://localhost:8000>），`postgres` 保存对话；密钥只传给 `api` 容器，不写进镜像。
+
+| 命令 | 用途 |
+| --- | --- |
+| `docker compose logs -f api` | 查看后端日志 |
+| `docker compose down` | 停止，保留数据 |
+| `docker compose run --rm miniapp-build` | 不装 Node.js 也能编译小程序到 `miniapp/dist` |
+| `docker compose -f compose.test.yaml run --rm --build tests` | 用一次性 PostgreSQL 跑全部后端测试 |
+
+端口默认只允许本机访问。手机局域网调试时在 `.env` 设置 `ROAM_BIND=0.0.0.0`；端口冲突时设置 `ROAM_WEB_PORT`、`ROAM_PORT` 或 `POSTGRES_PORT`。对外部署前请在前面加 HTTPS。修改 `POSTGRES_PASSWORD` 不会改变已初始化数据库的密码。
+
+网页版开发：在 `miniapp` 目录运行 `npm run build:web`，产物在 `miniapp/dist-web`，默认访问同一域名下的 `/api`；后端在其他地址时用 `ROAM_API_URL` 指定。网页没有微信地图组件，行程地图用真实坐标画示意图，地点可跳转到百度地图。
 
 ## 运行微信小程序
 
@@ -57,15 +79,9 @@ python3.12 -m venv .venv
 - PostgreSQL：设置 `DATABASE_URL=postgresql+psycopg://用户名:密码@主机:5432/数据库名`。密码中的特殊字符需 URL 编码。
 - 本地数据库：不设置 `DATABASE_URL` 时使用 `.data/chat.sqlite3`；可用 `TRAVEL_CHAT_DB` 改路径。已有本地会话仍可读取。
 
-### 可选 PostgreSQL 容器
+### 只用 Docker 运行数据库
 
-安装并启动 Docker，在 `.env` 中填写 `POSTGRES_PASSWORD`，再执行：
-
-```sh
-docker compose up -d postgres
-```
-
-容器的用户、数据库名默认都是 `roam`，端口只绑定电脑 `127.0.0.1:5432`。将 `DATABASE_URL` 指向该数据库即可。数据保存在 Docker 命名卷中；修改初始密码变量不会修改已初始化数据库的密码。切换数据库不会自动搬迁已有 SQLite 会话。
+后端直接在本机运行时，可以单独执行 `docker compose up -d postgres`，再把 `DATABASE_URL` 指向 `127.0.0.1:5432`。切换数据库不会自动搬迁已有 SQLite 会话。
 
 手机上的 `127.0.0.1` 或 `localhost` 指手机自己。局域网调试可在「我的 → 旅行服务」手动设置电脑地址；体验版使用可访问的 HTTPS 服务，并在微信后台配置 HTTPS 请求域名和 WSS 聊天域名。
 
@@ -87,7 +103,9 @@ BAIDU_MAP_TRANSPORT=mcp
 .venv/bin/python -m backend.app.check_mcp --district-id 420106
 ```
 
-工具列表可读取不代表业务鉴权通过，必须以实际工具返回数据为准。若百度返回“自动开通 MCP（SSE）服务失败”，在控制台检查该 AK 的服务状态；若已启用仍开通超时，应向百度排查开通状态，不重复消耗模型调用。代码仅加载只读查询工具，不开放生成分享地图等工具。
+工具列表可读取不代表业务鉴权通过，必须以实际工具返回数据为准。若百度返回“自动开通 MCP（SSE）服务失败”，在控制台检查该 AK 的服务状态；若已启用仍开通超时，应向百度排查开通状态，不重复消耗模型调用。代码仅加载只读查询工具。百度目前提供 14 个工具，已接入 11 个：地点检索、多维检索（“适合拍照、能带孩子”这类模糊需求）、地点详情、路线、批量算路、天气、路况、行政区划、地理编码、逆地理编码和坐标转换。未开放的 3 个是有意为之：`map_mark` 会把行程上传成公开分享页，`map_uri` 用于唤起外部应用，`map_ip_location` 定位到的是服务器而不是用户。
+
+返回内容先由 `services/mcp_results.py` 精简再交给模型：公交路线原始数据可超过 60 KB，以前会被截断，导致距离、耗时和票价全部无法核对。
 
 官方说明：[百度 MCP 快速开始](https://lbs.baidu.com/docs/ai?title=mcpserver/quickstart)。
 
@@ -125,10 +143,10 @@ npm run check:runtime
 
 ```sh
 .venv/bin/python -m pip install pytest pytest-asyncio httpx pgserver==0.1.4
-.venv/bin/python -m pytest -q tests/test_chat_api.py tests/test_chat_runner.py tests/test_chat_storage.py tests/test_baidu_maps.py tests/test_baidu_mcp.py tests/test_chat_resilience.py tests/test_itinerary_map.py
+.venv/bin/python -m pytest -q tests/test_chat_api.py tests/test_chat_runner.py tests/test_chat_storage.py tests/test_baidu_maps.py tests/test_baidu_mcp.py tests/test_chat_resilience.py tests/test_itinerary_map.py tests/test_mcp_results.py
 ```
 
-`pgserver` 仅提供临时 PostgreSQL 测试实例所需的二进制，不访问用户数据库，也不属于生产运行依赖。未安装、平台不适用或主机沙箱禁止创建共享内存时，实际 PostgreSQL 测试会明确跳过。测试涵盖连接协议、所有权、取消、重试、旧 SQLite 兼容和数据库并发。本次环境的 PostgreSQL 实例启动被共享内存权限拦截，尚未完成实库连接验证。
+`pgserver` 仅提供临时 PostgreSQL 测试实例所需的二进制，不访问用户数据库，也不属于生产运行依赖。未安装、平台不适用或主机沙箱禁止创建共享内存时，实际 PostgreSQL 测试会明确跳过。测试涵盖连接协议、所有权、取消、重试、旧 SQLite 兼容和数据库并发。用 `compose.test.yaml` 可以在容器里完成真实 PostgreSQL 验证。
 
 百度地图鉴权排查：220 表示 Referer 校验失败，后端应新建服务端类型 AK；210 表示服务器出口 IP 未通过应用白名单校验；211 表示 SN 校验失败，检查 SK；240 表示尚未启用对应 API。日志和公开工具错误不会显示带 AK 的请求 URL。
 

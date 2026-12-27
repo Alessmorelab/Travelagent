@@ -9,6 +9,11 @@ from sqlalchemy.engine import URL, make_url
 
 def create_database(location: str | Path | None = None):
     target = str(location) if location is not None else os.getenv('DATABASE_URL', '').strip()
+    if not target and location is None and os.getenv('POSTGRES_HOST', '').strip():
+        # Containers pass separate fields, so a password never needs URL encoding.
+        target = URL.create('postgresql+psycopg', username=os.getenv('POSTGRES_USER') or 'roam',
+                            password=os.getenv('POSTGRES_PASSWORD') or None, host=os.environ['POSTGRES_HOST'].strip(),
+                            port=5432, database=os.getenv('POSTGRES_DB') or 'roam').render_as_string(hide_password=False)
     if not target:
         target = os.getenv('TRAVEL_CHAT_DB') or str(Path(__file__).resolve().parents[3] / '.data/chat.sqlite3')
     if '://' in target:

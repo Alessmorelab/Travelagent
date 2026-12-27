@@ -44,6 +44,8 @@ flowchart TD
 | `backend/app/tools/catalog.py` | 按服务端凭据选择可用的只读工具；未配置的供应商不发起空凭据查询 |
 | `backend/app/tools/baidu.py` | 百度地点、天气和路线的模型工具与参数约束 |
 | `backend/app/services/baidu_maps.py` | 百度 Web API 调用、可选 SN 签名、结果精简与脱敏错误 |
+| `backend/app/services/mcp_results.py` | 精简 MCP 返回字段，按各工具要求纠正经纬度顺序 |
+| `miniapp/src/travel-map.h5.tsx`、`web.scss` | 网页版的路线示意图与宽屏排版，不进入小程序包 |
 | `backend/app/services/baidu_mcp.py` | MCP Streamable HTTP 会话、工具发现、只读目录、参数检查、错误与日志脱敏 |
 | `backend/app/check_mcp.py` | 不暴露密钥的 MCP 连接及业务查询自检 |
 | `backend/app/repositories/chat.py` | 身份校验、会话读写、所有权、并发控制 |

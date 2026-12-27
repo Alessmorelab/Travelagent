@@ -33,6 +33,9 @@ jobs:
       - run: npm run build:weapp:preview
       - run: npm run check:dist -- --preview
       - run: npm run check:runtime -- --preview
+      - run: npm run build:web
+        env:
+          ROAM_API_URL: ''
 
   backend:
     name: 后端测试

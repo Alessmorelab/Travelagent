@@ -108,6 +108,40 @@ async def test_service_closure_retains_partial_and_replay_keeps_completed_answer
         repo.close()
 
 
+def check_postgresql(location):
+    repo = ChatRepository(location)
+    try:
+        owner, turn = check_concurrent_request_and_ownership(repo)
+    finally:
+        repo.close()
+    reopened = ChatRepository(location)
+    try:
+        assert reopened.detail(owner, turn['conversation_id'])['messages'][-1]['content'] == '完整结果'
+        reopened.delete(owner, turn['conversation_id'])
+        assert reopened.list(owner) == []
+        with reopened.engine.connect() as db:
+            from sqlalchemy import select
+            from backend.app.models.chat import turns
+            assert db.execute(select(turns.c.id)).all() == []
+    finally:
+        reopened.close()
+
+
+@pytest.mark.skipif(not os.getenv('TEST_DATABASE_URL'), reason='Run with compose.test.yaml for a disposable PostgreSQL')
+def test_postgresql_service_round_trip():
+    check_postgresql(os.environ['TEST_DATABASE_URL'])
+
+
+def test_container_database_settings_accept_any_password(monkeypatch):
+    from backend.app.core.database import create_database
+    monkeypatch.setenv('DATABASE_URL', '')
+    monkeypatch.setenv('POSTGRES_HOST', 'postgres')
+    monkeypatch.setenv('POSTGRES_PASSWORD', 'p@ss:/?#% 1')
+    engine = create_database()
+    assert (engine.url.drivername, engine.url.host, engine.url.password) == ('postgresql+psycopg', 'postgres', 'p@ss:/?#% 1')
+    engine.dispose()
+
+
 def test_postgresql_round_trip_concurrency_restart_and_delete():
     # pgserver supplies the official PostgreSQL binaries. Start only our own disposable
     # instance directly, without its wrapper enumerating all processes on the host.
@@ -131,22 +165,7 @@ def test_postgresql_round_trip_concurrency_restart_and_delete():
                            check=True, capture_output=True, text=True, timeout=15)
             started = True
             location = 'postgresql+psycopg://postgres@/postgres?host=' + quote(str(area), safe='')
-            repo = ChatRepository(location)
-            try:
-                owner, turn = check_concurrent_request_and_ownership(repo)
-            finally:
-                repo.close()
-            reopened = ChatRepository(location)
-            try:
-                assert reopened.detail(owner, turn['conversation_id'])['messages'][-1]['content'] == '完整结果'
-                reopened.delete(owner, turn['conversation_id'])
-                assert reopened.list(owner) == []
-                with reopened.engine.connect() as db:
-                    from sqlalchemy import select
-                    from backend.app.models.chat import turns
-                    assert db.execute(select(turns.c.id)).all() == []
-            finally:
-                reopened.close()
+            check_postgresql(location)
         finally:
             if started:
                 subprocess.run([str(binaries / 'pg_ctl'), '-D', str(data), '-m', 'immediate', '-w', 'stop'],

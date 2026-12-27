@@ -1,0 +1,9 @@
+# 只放行镜像需要的文件，密钥、本地数据库和前端依赖都不会进入构建环境。
+*
+!requirements-miniapp.txt
+!pyproject.toml
+!backend
+!src
+!tests
+**/__pycache__
+**/*.pyc
